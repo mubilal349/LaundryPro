@@ -5,10 +5,11 @@ import morgan from "morgan";
 import { clerkMiddleware } from "@clerk/express";
 
 import authRoutes from "./routes/authRoutes.js";
+import customerRoutes from "./routes/customerRoutes.js";
 
 const app = express();
 
-// Clerk must be initialized before other middleware.
+// Clerk authentication middleware
 app.use(clerkMiddleware());
 
 app.use(helmet());
@@ -27,7 +28,7 @@ if (process.env.NODE_ENV === "development") {
   app.use(morgan("dev"));
 }
 
-// Public health check.
+// Health check
 app.get("/api/v1/health", (req, res) => {
   res.status(200).json({
     success: true,
@@ -38,7 +39,8 @@ app.get("/api/v1/health", (req, res) => {
   });
 });
 
-// Authentication routes.
+// API routes
 app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/customers", customerRoutes);
 
 export default app;
