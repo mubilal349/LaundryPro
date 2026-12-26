@@ -6,6 +6,7 @@ import { clerkMiddleware } from "@clerk/express";
 
 import authRoutes from "./routes/authRoutes.js";
 import customerRoutes from "./routes/customerRoutes.js";
+import serviceCatalogRoutes from "./routes/serviceCatalogRoutes.js";
 
 const app = express();
 
@@ -42,5 +43,6 @@ app.get("/api/v1/health", (req, res) => {
 // API routes
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/customers", customerRoutes);
+app.use("/api/v1/services", serviceCatalogRoutes);
 
 export default app;
