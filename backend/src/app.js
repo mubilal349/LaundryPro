@@ -10,6 +10,7 @@ import serviceCatalogRoutes from "./routes/serviceCatalogRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
 import paymentRoutes from "./routes/paymentRoutes.js";
 import fulfillmentRoutes from "./routes/fulfillmentRoutes.js";
+import analyticsRoutes from "./routes/analyticsRoutes.js";
 
 const app = express();
 
@@ -50,5 +51,6 @@ app.use("/api/v1/services", serviceCatalogRoutes);
 app.use("/api/v1/orders", orderRoutes);
 app.use("/api/v1/payments", paymentRoutes);
 app.use("/api/v1/fulfillments", fulfillmentRoutes);
+app.use("/api/v1/analytics", analyticsRoutes);
 
 export default app;
