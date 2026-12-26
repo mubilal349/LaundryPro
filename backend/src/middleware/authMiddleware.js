@@ -12,38 +12,36 @@ export const requireAuth = async (req, res, next) => {
       });
     }
 
-    // Find the user already synchronized with PostgreSQL.
     let user = await prisma.user.findUnique({
       where: { clerkId: userId },
     });
 
-    // Automatically synchronize a first-time user from Clerk.
     if (!user) {
       const clerkUser = await clerkClient.users.getUser(userId);
 
-      const primaryEmail =
-        clerkUser.emailAddresses.find(
-          (item) => item.id === clerkUser.primaryEmailAddressId,
-        )?.emailAddress || clerkUser.emailAddresses[0]?.emailAddress;
+      const primaryEmail = clerkUser.emailAddresses.find(
+        (email) =>
+          email.id === clerkUser.primaryEmailAddressId &&
+          email.verification?.status === "verified",
+      );
 
-      if (!primaryEmail) {
+      const verifiedEmail =
+        primaryEmail ||
+        clerkUser.emailAddresses.find(
+          (email) => email.verification?.status === "verified",
+        );
+
+      if (!verifiedEmail) {
         return res.status(422).json({
           success: false,
           message: "Your Clerk account must have a verified email address.",
         });
       }
 
-      user = await prisma.user.upsert({
-        where: { clerkId: userId },
-        update: {
-          email: primaryEmail,
-          firstName: clerkUser.firstName,
-          lastName: clerkUser.lastName,
-          imageUrl: clerkUser.imageUrl,
-        },
-        create: {
+      user = await prisma.user.create({
+        data: {
           clerkId: userId,
-          email: primaryEmail,
+          email: verifiedEmail.emailAddress,
           firstName: clerkUser.firstName,
           lastName: clerkUser.lastName,
           imageUrl: clerkUser.imageUrl,
@@ -61,7 +59,8 @@ export const requireAuth = async (req, res, next) => {
     }
 
     req.user = user;
-    next();
+
+    return next();
   } catch (error) {
     console.error("Authentication middleware error:", error);
 
@@ -96,6 +95,6 @@ export const requireRole = (...allowedRoles) => {
       });
     }
 
-    next();
+    return next();
   };
 };

@@ -3,7 +3,18 @@ export const getCurrentUser = async (req, res) => {
     success: true,
     message: "Authenticated user retrieved successfully.",
     data: {
-      user: req.user,
+      user: {
+        id: req.user.id,
+        clerkId: req.user.clerkId,
+        email: req.user.email,
+        firstName: req.user.firstName,
+        lastName: req.user.lastName,
+        imageUrl: req.user.imageUrl,
+        role: req.user.role,
+        isActive: req.user.isActive,
+        createdAt: req.user.createdAt,
+        updatedAt: req.user.updatedAt,
+      },
     },
   });
 };
