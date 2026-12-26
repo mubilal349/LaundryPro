@@ -31,6 +31,18 @@ const fulfillmentInclude = {
   },
 };
 
+const getFulfillmentLabel = (type) =>
+  type === "PICKUP" ? "Pickup" : "Delivery";
+
+const notifyUser = async (tx, userId, notification) => {
+  return tx.notification.create({
+    data: {
+      userId,
+      ...notification,
+    },
+  });
+};
+
 const syncOrderStatus = async (tx, orderId, type, status) => {
   if (status === "CANCELLED" || status === "FAILED") {
     return;
@@ -177,6 +189,22 @@ export const fulfillmentService = {
         include: fulfillmentInclude,
       });
 
+      const label = getFulfillmentLabel(data.type);
+
+      await notifyUser(tx, order.customerId, {
+        title: `${label} Scheduled`,
+        message: `Your ${label.toLowerCase()} for order ${order.orderNumber} has been scheduled.`,
+        type: "FULFILLMENT",
+        link: `/orders/${order.id}`,
+        metadata: {
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          fulfillmentId: fulfillment.id,
+          type: data.type,
+          scheduledAt: fulfillment.scheduledAt,
+        },
+      });
+
       return fulfillment;
     });
   },
@@ -187,6 +215,7 @@ export const fulfillmentService = {
         where: {
           id: fulfillmentId,
         },
+        include: fulfillmentInclude,
       });
 
       if (!fulfillment) {
@@ -209,7 +238,7 @@ export const fulfillmentService = {
         throw new Error("This fulfillment cannot be assigned.");
       }
 
-      return tx.orderFulfillment.update({
+      const updated = await tx.orderFulfillment.update({
         where: {
           id: fulfillmentId,
         },
@@ -219,37 +248,104 @@ export const fulfillmentService = {
         },
         include: fulfillmentInclude,
       });
+
+      const label = getFulfillmentLabel(fulfillment.type);
+
+      await notifyUser(tx, staffId, {
+        title: "New Task Assigned",
+        message: `You have been assigned a ${label.toLowerCase()} task for order ${fulfillment.order.orderNumber}.`,
+        type: "FULFILLMENT",
+        link: `/staff/tasks/${fulfillment.id}`,
+        metadata: {
+          fulfillmentId: fulfillment.id,
+          orderId: fulfillment.orderId,
+          orderNumber: fulfillment.order.orderNumber,
+          type: fulfillment.type,
+        },
+      });
+
+      await notifyUser(tx, fulfillment.order.customerId, {
+        title: `${label} Staff Assigned`,
+        message: `A staff member has been assigned to your ${label.toLowerCase()} for order ${fulfillment.order.orderNumber}.`,
+        type: "FULFILLMENT",
+        link: `/orders/${fulfillment.orderId}`,
+        metadata: {
+          fulfillmentId: fulfillment.id,
+          orderId: fulfillment.orderId,
+          orderNumber: fulfillment.order.orderNumber,
+          type: fulfillment.type,
+          assignedStaffId: staffId,
+        },
+      });
+
+      return updated;
     });
   },
 
   updateSchedule: async (fulfillmentId, data) => {
-    const fulfillment = await prisma.orderFulfillment.findUnique({
-      where: {
-        id: fulfillmentId,
-      },
-    });
+    return prisma.$transaction(async (tx) => {
+      const fulfillment = await tx.orderFulfillment.findUnique({
+        where: {
+          id: fulfillmentId,
+        },
+        include: fulfillmentInclude,
+      });
 
-    if (!fulfillment) {
-      throw new Error("Fulfillment not found.");
-    }
+      if (!fulfillment) {
+        throw new Error("Fulfillment not found.");
+      }
 
-    if (["COMPLETED", "CANCELLED"].includes(fulfillment.status)) {
-      throw new Error(
-        "Completed or cancelled fulfillment cannot be rescheduled.",
-      );
-    }
+      if (["COMPLETED", "CANCELLED"].includes(fulfillment.status)) {
+        throw new Error(
+          "Completed or cancelled fulfillment cannot be rescheduled.",
+        );
+      }
 
-    return prisma.orderFulfillment.update({
-      where: {
-        id: fulfillmentId,
-      },
-      data: {
-        scheduledAt: new Date(data.scheduledAt),
-        ...(data.notes !== undefined
-          ? { notes: data.notes?.trim() || null }
-          : {}),
-      },
-      include: fulfillmentInclude,
+      const updated = await tx.orderFulfillment.update({
+        where: {
+          id: fulfillmentId,
+        },
+        data: {
+          scheduledAt: new Date(data.scheduledAt),
+          ...(data.notes !== undefined
+            ? { notes: data.notes?.trim() || null }
+            : {}),
+        },
+        include: fulfillmentInclude,
+      });
+
+      const label = getFulfillmentLabel(fulfillment.type);
+
+      await notifyUser(tx, fulfillment.order.customerId, {
+        title: `${label} Rescheduled`,
+        message: `Your ${label.toLowerCase()} for order ${fulfillment.order.orderNumber} has been rescheduled.`,
+        type: "FULFILLMENT",
+        link: `/orders/${fulfillment.orderId}`,
+        metadata: {
+          fulfillmentId,
+          orderId: fulfillment.orderId,
+          orderNumber: fulfillment.order.orderNumber,
+          type: fulfillment.type,
+          scheduledAt: updated.scheduledAt,
+        },
+      });
+
+      if (fulfillment.assignedStaffId) {
+        await notifyUser(tx, fulfillment.assignedStaffId, {
+          title: "Task Schedule Updated",
+          message: `The ${label.toLowerCase()} schedule for order ${fulfillment.order.orderNumber} has changed.`,
+          type: "FULFILLMENT",
+          link: `/staff/tasks/${fulfillmentId}`,
+          metadata: {
+            fulfillmentId,
+            orderId: fulfillment.orderId,
+            orderNumber: fulfillment.order.orderNumber,
+            scheduledAt: updated.scheduledAt,
+          },
+        });
+      }
+
+      return updated;
     });
   },
 
@@ -259,6 +355,7 @@ export const fulfillmentService = {
         where: {
           id: fulfillmentId,
         },
+        include: fulfillmentInclude,
       });
 
       if (!fulfillment) {
@@ -291,6 +388,33 @@ export const fulfillmentService = {
         fulfillment.type,
         newStatus,
       );
+
+      const label = getFulfillmentLabel(fulfillment.type);
+
+      const statusMessage = {
+        ASSIGNED: `${label} task for order ${fulfillment.order.orderNumber} has been assigned.`,
+        IN_TRANSIT: `Your ${label.toLowerCase()} for order ${fulfillment.order.orderNumber} is now in progress.`,
+        COMPLETED: `Your ${label.toLowerCase()} for order ${fulfillment.order.orderNumber} has been completed.`,
+        FAILED: `Your ${label.toLowerCase()} for order ${fulfillment.order.orderNumber} could not be completed.`,
+        CANCELLED: `Your ${label.toLowerCase()} for order ${fulfillment.order.orderNumber} has been cancelled.`,
+      };
+
+      await notifyUser(tx, fulfillment.order.customerId, {
+        title: `${label} Status Updated`,
+        message:
+          statusMessage[newStatus] ||
+          `${label} status changed to ${newStatus.toLowerCase()}.`,
+        type: "FULFILLMENT",
+        link: `/orders/${fulfillment.orderId}`,
+        metadata: {
+          fulfillmentId,
+          orderId: fulfillment.orderId,
+          orderNumber: fulfillment.order.orderNumber,
+          type: fulfillment.type,
+          previousStatus: fulfillment.status,
+          newStatus,
+        },
+      });
 
       return updated;
     });

@@ -11,14 +11,17 @@ import orderRoutes from "./routes/orderRoutes.js";
 import paymentRoutes from "./routes/paymentRoutes.js";
 import fulfillmentRoutes from "./routes/fulfillmentRoutes.js";
 import analyticsRoutes from "./routes/analyticsRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
+
+import { notFound, errorHandler } from "./middleware/errorMiddleware.js";
+import { apiLimiter } from "./middleware/rateLimitMiddleware.js";
 
 const app = express();
 
-// Clerk authentication middleware
-app.use(clerkMiddleware());
-
+// Security headers
 app.use(helmet());
 
+// CORS
 app.use(
   cors({
     origin: process.env.CLIENT_URL || "http://localhost:5173",
@@ -26,9 +29,19 @@ app.use(
   }),
 );
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Clerk authentication
+app.use(clerkMiddleware());
 
+// Request body limits
+app.use(express.json({ limit: "1mb" }));
+app.use(
+  express.urlencoded({
+    extended: true,
+    limit: "1mb",
+  }),
+);
+
+// Request logging
 if (process.env.NODE_ENV === "development") {
   app.use(morgan("dev"));
 }
@@ -52,5 +65,15 @@ app.use("/api/v1/orders", orderRoutes);
 app.use("/api/v1/payments", paymentRoutes);
 app.use("/api/v1/fulfillments", fulfillmentRoutes);
 app.use("/api/v1/analytics", analyticsRoutes);
+app.use("/api/v1/notifications", notificationRoutes);
+
+// API rate limiting (300 requests per 15 minutes per IP)
+app.use("/api/v1", apiLimiter);
+
+// 404 handler
+app.use(notFound);
+
+// Centralized error handler
+app.use(errorHandler);
 
 export default app;

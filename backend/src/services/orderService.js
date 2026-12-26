@@ -31,6 +31,27 @@ const generateOrderNumber = () => {
 
 const toNumber = (value) => Number(value);
 
+const notifyAdmins = async (tx, notification) => {
+  const admins = await tx.user.findMany({
+    where: {
+      role: "ADMIN",
+      isActive: true,
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  if (admins.length === 0) return;
+
+  await tx.notification.createMany({
+    data: admins.map((admin) => ({
+      userId: admin.id,
+      ...notification,
+    })),
+  });
+};
+
 export const orderService = {
   createOrder: async (customerId, data) => {
     const { addressId, items, scheduledPickupAt, customerNotes } = data;
@@ -130,6 +151,18 @@ export const orderService = {
         include: orderInclude,
       });
 
+      await notifyAdmins(tx, {
+        title: "New Order Received",
+        message: `A new order ${order.orderNumber} has been placed.`,
+        type: "ORDER",
+        link: `/admin/orders/${order.id}`,
+        metadata: {
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          status: order.status,
+        },
+      });
+
       return order;
     });
   },
@@ -203,6 +236,18 @@ export const orderService = {
         include: orderInclude,
       });
 
+      await notifyAdmins(tx, {
+        title: "Order Cancelled",
+        message: `Customer cancelled order ${order.orderNumber}.`,
+        type: "ORDER",
+        link: `/admin/orders/${order.id}`,
+        metadata: {
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          status: "CANCELLED",
+        },
+      });
+
       return updatedOrder;
     });
   },
@@ -274,6 +319,22 @@ export const orderService = {
           },
         },
         include: orderInclude,
+      });
+
+      await tx.notification.create({
+        data: {
+          userId: order.customerId,
+          title: "Order Status Updated",
+          message: `Your order ${order.orderNumber} status is now ${newStatus.replaceAll("_", " ").toLowerCase()}.`,
+          type: "ORDER",
+          link: `/orders/${order.id}`,
+          metadata: {
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            previousStatus: order.status,
+            newStatus,
+          },
+        },
       });
 
       return updatedOrder;

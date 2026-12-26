@@ -85,6 +85,7 @@ model User {
   assignedOrders LaundryOrder[]       @relation("AssignedStaff")
   fulfillments   OrderFulfillment[]   @relation("FulfillmentStaff")
   statusChanges  OrderStatusHistory[]
+  notifications  Notification[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -333,4 +334,32 @@ model OrderStatusHistory {
   @@index([newStatus])
   @@index([createdAt])
   @@map("order_status_history")
+}
+
+// ==========================================
+// NOTIFICATIONS
+// ==========================================
+
+model Notification {
+  id     String @id @default(cuid())
+  userId String
+
+  title   String
+  message String
+  type    String @default("GENERAL")
+
+  isRead Boolean @default(false)
+
+  link     String?
+  metadata Json?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([userId, isRead])
+  @@index([createdAt])
+  @@map("notifications")
 }

@@ -13,6 +13,25 @@ const paymentInclude = {
   },
 };
 
+const notifyAdmins = async (tx, notification) => {
+  const admins = await tx.user.findMany({
+    where: {
+      role: "ADMIN",
+      isActive: true,
+    },
+    select: { id: true },
+  });
+
+  if (!admins.length) return;
+
+  await tx.notification.createMany({
+    data: admins.map((admin) => ({
+      userId: admin.id,
+      ...notification,
+    })),
+  });
+};
+
 const syncOrderPaymentStatus = async (tx, orderId) => {
   const payments = await tx.payment.findMany({
     where: { orderId },
@@ -106,6 +125,20 @@ export const paymentService = {
         include: paymentInclude,
       });
 
+      await notifyAdmins(tx, {
+        title: "New Payment Received",
+        message: `A payment of ${Number(amount).toFixed(2)} was submitted for order ${order.orderNumber}.`,
+        type: "PAYMENT",
+        link: `/admin/payments`,
+        metadata: {
+          paymentId: payment.id,
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          amount: Number(amount),
+          status: "PENDING",
+        },
+      });
+
       return payment;
     });
   },
@@ -184,6 +217,7 @@ export const paymentService = {
     return prisma.$transaction(async (tx) => {
       const existingPayment = await tx.payment.findUnique({
         where: { id: paymentId },
+        include: paymentInclude,
       });
 
       if (!existingPayment) {
@@ -214,6 +248,24 @@ export const paymentService = {
         tx,
         existingPayment.orderId,
       );
+
+      await tx.notification.create({
+        data: {
+          userId: existingPayment.order.customerId,
+          title: "Payment Status Updated",
+          message: `Your payment of ${Number(existingPayment.amount).toFixed(2)} for order ${existingPayment.order.orderNumber} is now ${newStatus.replaceAll("_", " ").toLowerCase()}.`,
+          type: "PAYMENT",
+          link: `/orders/${existingPayment.orderId}`,
+          metadata: {
+            paymentId,
+            orderId: existingPayment.orderId,
+            orderNumber: existingPayment.order.orderNumber,
+            previousStatus: existingPayment.status,
+            newStatus,
+            orderPaymentStatus,
+          },
+        },
+      });
 
       return {
         payment: updatedPayment,

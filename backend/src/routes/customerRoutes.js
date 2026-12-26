@@ -1,6 +1,6 @@
 import { Router } from "express";
 
-import { requireAuth } from "../middleware/authMiddleware.js";
+import { requireAuth, requireRole } from "../middleware/authMiddleware.js";
 
 import {
   getCustomerProfile,
@@ -14,8 +14,8 @@ import {
 
 const router = Router();
 
-// All customer routes require authentication.
-router.use(requireAuth);
+// Customer routes require authentication and CUSTOMER role.
+router.use(requireAuth, requireRole("CUSTOMER"));
 
 // Customer profile
 router.get("/me", getCustomerProfile);

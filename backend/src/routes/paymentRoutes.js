@@ -15,13 +15,16 @@ const router = Router();
 router.use(requireAuth);
 
 // Customer payment routes
-router.post("/", createCustomerPayment);
-router.get("/my-payments", getCustomerPayments);
-router.get("/my-payments/:paymentId", getCustomerPaymentById);
+router.post("/", requireRole("CUSTOMER"), createCustomerPayment);
+router.get("/my-payments", requireRole("CUSTOMER"), getCustomerPayments);
+router.get(
+  "/my-payments/:paymentId",
+  requireRole("CUSTOMER"),
+  getCustomerPaymentById,
+);
 
 // Admin payment routes
 router.get("/admin", requireRole("ADMIN"), getAllPayments);
-
 router.patch(
   "/admin/:paymentId/status",
   requireRole("ADMIN"),
