@@ -6,13 +6,15 @@ import DashboardLayout from "../components/dashboard/DashboardLayout";
 import WelcomeSection from "../components/dashboard/WelcomeSection";
 import DashboardStats from "../components/dashboard/DashboardStats";
 import RecentOrders from "../components/dashboard/RecentOrders";
+import StaffTasks from "../components/dashboard/StaffTasks";
 import AccountInformation from "../components/dashboard/AccountInformation";
 
 import { useAppAuth } from "../context/AuthContext";
 import { analyticsService } from "../services/analyticsService";
 import { orderService } from "../services/orderService";
+import { fulfillmentService } from "../services/fulfillmentService";
 
-const ACTIVE_STATUSES = [
+const ACTIVE_ORDER_STATUSES = [
   "PENDING",
   "CONFIRMED",
   "PICKUP_SCHEDULED",
@@ -22,10 +24,19 @@ const ACTIVE_STATUSES = [
   "OUT_FOR_DELIVERY",
 ];
 
+const COMPLETED_TASK_STATUSES = ["COMPLETED", "DELIVERED"];
+
+const CLOSED_TASK_STATUSES = [
+  ...COMPLETED_TASK_STATUSES,
+  "CANCELLED",
+  "FAILED",
+];
+
 const calculateCustomerStatistics = (orders) => ({
   totalOrders: orders.length,
-  activeOrders: orders.filter((order) => ACTIVE_STATUSES.includes(order.status))
-    .length,
+  activeOrders: orders.filter((order) =>
+    ACTIVE_ORDER_STATUSES.includes(order.status),
+  ).length,
   completedOrders: orders.filter((order) => order.status === "DELIVERED")
     .length,
   cancelledOrders: orders.filter((order) => order.status === "CANCELLED")
@@ -39,12 +50,43 @@ const calculateCustomerOrderStatuses = (orders) =>
     return counts;
   }, {});
 
+const calculateStaffStatistics = (tasks) => {
+  const normalizedTasks = tasks.map((task) =>
+    String(task.status || "UNKNOWN").toUpperCase(),
+  );
+
+  return {
+    totalTasks: tasks.length,
+    activeTasks: normalizedTasks.filter(
+      (status) => !CLOSED_TASK_STATUSES.includes(status),
+    ).length,
+    completedTasks: normalizedTasks.filter((status) =>
+      COMPLETED_TASK_STATUSES.includes(status),
+    ).length,
+    cancelledTasks: normalizedTasks.filter((status) =>
+      ["CANCELLED", "FAILED"].includes(status),
+    ).length,
+  };
+};
+
+const calculateStaffTaskStatuses = (tasks) =>
+  tasks.reduce((counts, task) => {
+    const status = String(task.status || "UNKNOWN").toUpperCase();
+
+    counts[status] = (counts[status] || 0) + 1;
+
+    return counts;
+  }, {});
+
 export default function DashboardPage() {
   const { role } = useAppAuth();
+
   const isAdmin = role === "ADMIN";
+  const isStaff = role === "STAFF";
 
   const [statistics, setStatistics] = useState(null);
   const [recentOrders, setRecentOrders] = useState([]);
+  const [staffTasks, setStaffTasks] = useState([]);
   const [orderStatusCounts, setOrderStatusCounts] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -67,13 +109,27 @@ export default function DashboardPage() {
             Array.isArray(overview.recentOrders) ? overview.recentOrders : [],
           );
 
+          setStaffTasks([]);
           setOrderStatusCounts(orderStatistics.ordersByStatus ?? {});
+        } else if (isStaff) {
+          const tasks = await fulfillmentService.getMyTasks();
+
+          const assignedTasks = Array.isArray(tasks) ? tasks : [];
+
+          setStaffTasks(assignedTasks);
+          setStatistics(calculateStaffStatistics(assignedTasks));
+          setOrderStatusCounts(calculateStaffTaskStatuses(assignedTasks));
+
+          setRecentOrders([]);
         } else {
           const orders = await orderService.getMyOrders();
+          const customerOrders = Array.isArray(orders) ? orders : [];
 
-          setStatistics(calculateCustomerStatistics(orders));
-          setRecentOrders(orders);
-          setOrderStatusCounts(calculateCustomerOrderStatuses(orders));
+          setStatistics(calculateCustomerStatistics(customerOrders));
+          setRecentOrders(customerOrders);
+          setStaffTasks([]);
+
+          setOrderStatusCounts(calculateCustomerOrderStatuses(customerOrders));
         }
 
         if (showToast) {
@@ -93,12 +149,14 @@ export default function DashboardPage() {
         setLoading(false);
       }
     },
-    [isAdmin],
+    [isAdmin, isStaff],
   );
 
   useEffect(() => {
     fetchDashboard();
   }, [fetchDashboard]);
+
+  const dashboardType = isAdmin ? "admin" : isStaff ? "staff" : "customer";
 
   return (
     <DashboardLayout>
@@ -124,7 +182,7 @@ export default function DashboardPage() {
 
               <div>
                 <h3 className="text-sm font-bold text-red-800 dark:text-red-300">
-                  Unable to load {isAdmin ? "admin" : "customer"} dashboard
+                  Unable to load {dashboardType} dashboard
                 </h3>
 
                 <p className="mt-1 text-sm text-red-700 dark:text-red-400">
@@ -146,12 +204,20 @@ export default function DashboardPage() {
 
         <DashboardStats statistics={statistics} loading={loading} role={role} />
 
-        <RecentOrders
-          orders={recentOrders}
-          orderStatusCounts={orderStatusCounts}
-          loading={loading}
-          role={role}
-        />
+        {isStaff ? (
+          <StaffTasks
+            tasks={staffTasks}
+            orderStatusCounts={orderStatusCounts}
+            loading={loading}
+          />
+        ) : (
+          <RecentOrders
+            orders={recentOrders}
+            orderStatusCounts={orderStatusCounts}
+            loading={loading}
+            role={role}
+          />
+        )}
 
         <AccountInformation />
       </div>

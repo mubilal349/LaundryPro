@@ -6,6 +6,8 @@ import {
   CheckCircle2,
   XCircle,
   Wallet,
+  ClipboardList,
+  Truck,
 } from "lucide-react";
 
 const COLORS = {
@@ -108,6 +110,37 @@ const customerCards = [
   },
 ];
 
+const staffCards = [
+  {
+    key: "totalTasks",
+    label: "Assigned Tasks",
+    description: "Total fulfillment tasks assigned to you",
+    icon: ClipboardList,
+    color: COLORS.teal,
+  },
+  {
+    key: "activeTasks",
+    label: "Active Tasks",
+    description: "Tasks that still need your attention",
+    icon: Clock3,
+    color: COLORS.amber,
+  },
+  {
+    key: "completedTasks",
+    label: "Completed Tasks",
+    description: "Successfully completed tasks",
+    icon: CheckCircle2,
+    color: COLORS.emerald,
+  },
+  {
+    key: "cancelledTasks",
+    label: "Cancelled / Failed",
+    description: "Tasks cancelled or marked as failed",
+    icon: XCircle,
+    color: COLORS.red,
+  },
+];
+
 function formatValue(value, isMoney = false) {
   return Number(value ?? 0).toLocaleString("en-US", {
     minimumFractionDigits: isMoney ? 2 : 0,
@@ -165,19 +198,31 @@ export default function DashboardStats({
   role = "CUSTOMER",
 }) {
   const isAdmin = role === "ADMIN";
-  const cards = isAdmin ? adminCards : customerCards;
+  const isStaff = role === "STAFF";
+
+  const cards = isAdmin ? adminCards : isStaff ? staffCards : customerCards;
+
+  const title = isAdmin
+    ? "Business Overview"
+    : isStaff
+      ? "My Work Overview"
+      : "My Order Overview";
+
+  const description = isAdmin
+    ? "Monitor your laundry business performance at a glance."
+    : isStaff
+      ? "Track your assigned fulfillment tasks and work progress."
+      : "A quick overview of your laundry order activity.";
 
   return (
     <section>
       <div className="mb-5">
         <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-          {isAdmin ? "Business Overview" : "My Order Overview"}
+          {title}
         </h2>
 
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          {isAdmin
-            ? "Monitor your laundry business performance at a glance."
-            : "A quick overview of your laundry order activity."}
+          {description}
         </p>
       </div>
 
