@@ -1,10 +1,7 @@
-@"
-node_modules/
+﻿node_modules/
 .env
 .env.*
 !.env.example
 dist/
 coverage/
-"@ | Set-Content .gitignore
-
-/generated/prisma
+generated/prisma/

@@ -42,7 +42,7 @@ export const getOrderStatistics = async (req, res) => {
 
 export const getRevenueReport = async (req, res) => {
   try {
-    const period = req.query.period || "month";
+    const period = req.validated?.query?.period ?? req.query.period ?? "month";
 
     if (!validPeriods.includes(period)) {
       return res.status(400).json({

@@ -1,6 +1,16 @@
 import { Router } from "express";
 
 import { requireAuth, requireRole } from "../middleware/authMiddleware.js";
+import { validate } from "../middleware/validateMiddleware.js";
+
+import {
+  customerReadSchema,
+  updateCustomerProfileSchema,
+  createCustomerAddressSchema,
+  updateCustomerAddressSchema,
+  customerAddressIdSchema,
+  customerAddressActionSchema,
+} from "../validators/customerValidators.js";
 
 import {
   getCustomerProfile,
@@ -14,18 +24,42 @@ import {
 
 const router = Router();
 
-// Customer routes require authentication and CUSTOMER role.
 router.use(requireAuth, requireRole("CUSTOMER"));
 
 // Customer profile
-router.get("/me", getCustomerProfile);
-router.patch("/me", updateCustomerProfile);
+router.get("/me", validate(customerReadSchema), getCustomerProfile);
+
+router.patch(
+  "/me",
+  validate(updateCustomerProfileSchema),
+  updateCustomerProfile,
+);
 
 // Customer addresses
-router.get("/me/addresses", getCustomerAddresses);
-router.post("/me/addresses", createCustomerAddress);
-router.patch("/me/addresses/:addressId", updateCustomerAddress);
-router.delete("/me/addresses/:addressId", deleteCustomerAddress);
-router.patch("/me/addresses/:addressId/default", setDefaultCustomerAddress);
+router.get("/me/addresses", validate(customerReadSchema), getCustomerAddresses);
+
+router.post(
+  "/me/addresses",
+  validate(createCustomerAddressSchema),
+  createCustomerAddress,
+);
+
+router.patch(
+  "/me/addresses/:addressId",
+  validate(updateCustomerAddressSchema),
+  updateCustomerAddress,
+);
+
+router.delete(
+  "/me/addresses/:addressId",
+  validate(customerAddressIdSchema),
+  deleteCustomerAddress,
+);
+
+router.patch(
+  "/me/addresses/:addressId/default",
+  validate(customerAddressActionSchema),
+  setDefaultCustomerAddress,
+);
 
 export default router;

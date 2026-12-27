@@ -29,7 +29,8 @@ export const getMyNotifications = async (req, res) => {
       });
     }
 
-    const unreadOnly = req.query.unreadOnly === "true";
+    const unreadOnly =
+      req.validated?.query?.unreadOnly ?? req.query.unreadOnly === "true";
 
     const result = await notificationService.getUserNotifications(req.user.id, {
       ...pagination,

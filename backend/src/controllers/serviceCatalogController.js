@@ -1,7 +1,5 @@
 import { serviceCatalogService } from "../services/serviceCatalogService.js";
 
-const SERVICE_UNITS = ["PER_KG", "PER_ITEM", "PER_LOAD"];
-
 const sendError = (res, error, message) => {
   console.error(message, error);
 
@@ -18,148 +16,7 @@ const sendError = (res, error, message) => {
   });
 };
 
-const validateText = (value, maxLength = 255) =>
-  typeof value === "string" &&
-  value.trim().length > 0 &&
-  value.trim().length <= maxLength;
-
-const validateOptionalText = (value, maxLength = 1000) =>
-  value === null ||
-  value === undefined ||
-  (typeof value === "string" && value.length <= maxLength);
-
-const validateCategory = (body, isUpdate = false) => {
-  const allowed = ["name", "description", "imageUrl", "isActive"];
-
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return "A valid JSON object is required.";
-  }
-
-  const keys = Object.keys(body);
-
-  if (!keys.length || keys.some((key) => !allowed.includes(key))) {
-    return "Invalid or missing category fields.";
-  }
-
-  if (!isUpdate && !validateText(body.name, 100)) {
-    return "Category name is required and must not exceed 100 characters.";
-  }
-
-  if (
-    isUpdate &&
-    Object.hasOwn(body, "name") &&
-    !validateText(body.name, 100)
-  ) {
-    return "Category name must be between 1 and 100 characters.";
-  }
-
-  if (!validateOptionalText(body.description)) {
-    return "Description must be a string or null.";
-  }
-
-  if (!validateOptionalText(body.imageUrl, 2048)) {
-    return "Image URL must be a string or null.";
-  }
-
-  if (Object.hasOwn(body, "isActive") && typeof body.isActive !== "boolean") {
-    return "isActive must be a boolean.";
-  }
-
-  return null;
-};
-
-const validateService = (body, isUpdate = false) => {
-  const allowed = [
-    "categoryId",
-    "name",
-    "description",
-    "imageUrl",
-    "pricePerUnit",
-    "unit",
-    "estimatedHours",
-    "isActive",
-  ];
-
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return "A valid JSON object is required.";
-  }
-
-  const keys = Object.keys(body);
-
-  if (!keys.length || keys.some((key) => !allowed.includes(key))) {
-    return "Invalid or missing service fields.";
-  }
-
-  const required = [
-    "categoryId",
-    "name",
-    "pricePerUnit",
-    "unit",
-    "estimatedHours",
-  ];
-
-  if (!isUpdate) {
-    for (const field of required) {
-      if (!Object.hasOwn(body, field)) {
-        return `${field} is required.`;
-      }
-    }
-  }
-
-  if (
-    Object.hasOwn(body, "categoryId") &&
-    !validateText(body.categoryId, 100)
-  ) {
-    return "A valid categoryId is required.";
-  }
-
-  if (Object.hasOwn(body, "name") && !validateText(body.name, 150)) {
-    return "Service name must be between 1 and 150 characters.";
-  }
-
-  if (
-    Object.hasOwn(body, "description") &&
-    !validateOptionalText(body.description)
-  ) {
-    return "Description must be a string or null.";
-  }
-
-  if (
-    Object.hasOwn(body, "imageUrl") &&
-    !validateOptionalText(body.imageUrl, 2048)
-  ) {
-    return "Image URL must be a string or null.";
-  }
-
-  if (Object.hasOwn(body, "pricePerUnit")) {
-    const price = Number(body.pricePerUnit);
-
-    if (!Number.isFinite(price) || price <= 0 || price > 99999999) {
-      return "pricePerUnit must be a positive valid number.";
-    }
-  }
-
-  if (Object.hasOwn(body, "unit") && !SERVICE_UNITS.includes(body.unit)) {
-    return `unit must be one of: ${SERVICE_UNITS.join(", ")}.`;
-  }
-
-  if (Object.hasOwn(body, "estimatedHours")) {
-    if (
-      !Number.isInteger(body.estimatedHours) ||
-      body.estimatedHours < 1 ||
-      body.estimatedHours > 8760
-    ) {
-      return "estimatedHours must be an integer between 1 and 8760.";
-    }
-  }
-
-  if (Object.hasOwn(body, "isActive") && typeof body.isActive !== "boolean") {
-    return "isActive must be a boolean.";
-  }
-
-  return null;
-};
-
+// Preserve existing optional text cleanup.
 const cleanOptionalFields = (data) => {
   const cleaned = { ...data };
 
@@ -192,9 +49,9 @@ export const getCategories = async (req, res) => {
 
 export const getCategoryById = async (req, res) => {
   try {
-    const category = await serviceCatalogService.getCategoryById(
-      req.params.categoryId,
-    );
+    const { categoryId } = req.validated.params;
+
+    const category = await serviceCatalogService.getCategoryById(categoryId);
 
     if (!category) {
       return res.status(404).json({
@@ -232,19 +89,10 @@ export const getAdminCategories = async (req, res) => {
 };
 
 export const createCategory = async (req, res) => {
-  const validationError = validateCategory(req.body);
-
-  if (validationError) {
-    return res.status(400).json({
-      success: false,
-      message: validationError,
-    });
-  }
-
   try {
-    const category = await serviceCatalogService.createCategory(
-      cleanOptionalFields(req.body),
-    );
+    const data = cleanOptionalFields(req.validated.body);
+
+    const category = await serviceCatalogService.createCategory(data);
 
     return res.status(201).json({
       success: true,
@@ -257,19 +105,13 @@ export const createCategory = async (req, res) => {
 };
 
 export const updateCategory = async (req, res) => {
-  const validationError = validateCategory(req.body, true);
-
-  if (validationError) {
-    return res.status(400).json({
-      success: false,
-      message: validationError,
-    });
-  }
-
   try {
+    const { categoryId } = req.validated.params;
+    const data = cleanOptionalFields(req.validated.body);
+
     const category = await serviceCatalogService.updateCategory(
-      req.params.categoryId,
-      cleanOptionalFields(req.body),
+      categoryId,
+      data,
     );
 
     if (!category) {
@@ -291,9 +133,9 @@ export const updateCategory = async (req, res) => {
 
 export const deleteCategory = async (req, res) => {
   try {
-    const result = await serviceCatalogService.deleteCategory(
-      req.params.categoryId,
-    );
+    const { categoryId } = req.validated.params;
+
+    const result = await serviceCatalogService.deleteCategory(categoryId);
 
     if (!result) {
       return res.status(404).json({
@@ -324,20 +166,9 @@ export const deleteCategory = async (req, res) => {
 // ==========================================
 
 export const getServices = async (req, res) => {
-  const { categoryId, search } = req.query;
-
-  if (
-    (categoryId !== undefined && !validateText(categoryId, 100)) ||
-    (search !== undefined &&
-      (typeof search !== "string" || search.trim().length > 100))
-  ) {
-    return res.status(400).json({
-      success: false,
-      message: "Invalid categoryId or search query.",
-    });
-  }
-
   try {
+    const { categoryId, search } = req.validated.query;
+
     const services = await serviceCatalogService.getServices({
       categoryId,
       search: search?.trim(),
@@ -358,9 +189,9 @@ export const getServices = async (req, res) => {
 
 export const getServiceById = async (req, res) => {
   try {
-    const service = await serviceCatalogService.getServiceById(
-      req.params.serviceId,
-    );
+    const { serviceId } = req.validated.params;
+
+    const service = await serviceCatalogService.getServiceById(serviceId);
 
     if (!service) {
       return res.status(404).json({
@@ -384,20 +215,9 @@ export const getServiceById = async (req, res) => {
 // ==========================================
 
 export const getAdminServices = async (req, res) => {
-  const { categoryId, search } = req.query;
-
-  if (
-    (categoryId !== undefined && !validateText(categoryId, 100)) ||
-    (search !== undefined &&
-      (typeof search !== "string" || search.trim().length > 100))
-  ) {
-    return res.status(400).json({
-      success: false,
-      message: "Invalid categoryId or search query.",
-    });
-  }
-
   try {
+    const { categoryId, search } = req.validated.query;
+
     const services = await serviceCatalogService.getServices({
       categoryId,
       search: search?.trim(),
@@ -418,19 +238,10 @@ export const getAdminServices = async (req, res) => {
 };
 
 export const createService = async (req, res) => {
-  const validationError = validateService(req.body);
-
-  if (validationError) {
-    return res.status(400).json({
-      success: false,
-      message: validationError,
-    });
-  }
-
   try {
-    const service = await serviceCatalogService.createService(
-      cleanOptionalFields(req.body),
-    );
+    const data = cleanOptionalFields(req.validated.body);
+
+    const service = await serviceCatalogService.createService(data);
 
     if (service.categoryNotFound) {
       return res.status(404).json({
@@ -457,20 +268,11 @@ export const createService = async (req, res) => {
 };
 
 export const updateService = async (req, res) => {
-  const validationError = validateService(req.body, true);
-
-  if (validationError) {
-    return res.status(400).json({
-      success: false,
-      message: validationError,
-    });
-  }
-
   try {
-    const service = await serviceCatalogService.updateService(
-      req.params.serviceId,
-      cleanOptionalFields(req.body),
-    );
+    const { serviceId } = req.validated.params;
+    const data = cleanOptionalFields(req.validated.body);
+
+    const service = await serviceCatalogService.updateService(serviceId, data);
 
     if (!service) {
       return res.status(404).json({
@@ -505,9 +307,9 @@ export const updateService = async (req, res) => {
 
 export const deactivateService = async (req, res) => {
   try {
-    const service = await serviceCatalogService.deactivateService(
-      req.params.serviceId,
-    );
+    const { serviceId } = req.validated.params;
+
+    const service = await serviceCatalogService.deactivateService(serviceId);
 
     if (!service) {
       return res.status(404).json({

@@ -1,70 +1,8 @@
 import { paymentService } from "../services/paymentService.js";
 
-const paymentMethods = ["CASH", "CARD", "BANK_TRANSFER", "ONLINE"];
-
-const paymentStatuses = [
-  "PENDING",
-  "PAID",
-  "FAILED",
-  "REFUNDED",
-  "PARTIALLY_PAID",
-];
-
-const getPagination = (query) => {
-  const page = Number(query.page || 1);
-  const limit = Number(query.limit || 10);
-
-  if (
-    !Number.isInteger(page) ||
-    !Number.isInteger(limit) ||
-    page < 1 ||
-    limit < 1 ||
-    limit > 100
-  ) {
-    throw new Error("Invalid pagination parameters.");
-  }
-
-  return { page, limit };
-};
-
 export const createCustomerPayment = async (req, res) => {
   try {
-    const { orderId, amount, method, reference, notes } = req.body;
-
-    if (
-      !orderId ||
-      typeof orderId !== "string" ||
-      typeof amount !== "number" ||
-      !Number.isFinite(amount) ||
-      amount <= 0 ||
-      !method ||
-      !paymentMethods.includes(method)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Please provide a valid order, amount, and payment method.",
-      });
-    }
-
-    if (
-      reference !== undefined &&
-      (typeof reference !== "string" || reference.length > 255)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid payment reference.",
-      });
-    }
-
-    if (
-      notes !== undefined &&
-      (typeof notes !== "string" || notes.length > 1000)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Payment notes must be 1000 characters or fewer.",
-      });
-    }
+    const { orderId, amount, method, reference, notes } = req.validated.body;
 
     const payment = await paymentService.createCustomerPayment(req.user.id, {
       orderId,
@@ -116,9 +54,11 @@ export const getCustomerPayments = async (req, res) => {
 
 export const getCustomerPaymentById = async (req, res) => {
   try {
+    const { paymentId } = req.validated.params;
+
     const payment = await paymentService.getCustomerPaymentById(
       req.user.id,
-      req.params.paymentId,
+      paymentId,
     );
 
     if (!payment) {
@@ -143,28 +83,13 @@ export const getCustomerPaymentById = async (req, res) => {
 
 export const getAllPayments = async (req, res) => {
   try {
-    const { status, method } = req.query;
-
-    if (status && !paymentStatuses.includes(status)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid payment status filter.",
-      });
-    }
-
-    if (method && !paymentMethods.includes(method)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid payment method filter.",
-      });
-    }
-
-    const pagination = getPagination(req.query);
+    const { status, method, page, limit } = req.validated.query;
 
     const result = await paymentService.getAllPayments({
       status,
       method,
-      ...pagination,
+      page,
+      limit,
     });
 
     return res.status(200).json({
@@ -173,10 +98,7 @@ export const getAllPayments = async (req, res) => {
       data: result,
     });
   } catch (error) {
-    const isPaginationError =
-      error.message === "Invalid pagination parameters.";
-
-    return res.status(isPaginationError ? 400 : 500).json({
+    return res.status(500).json({
       success: false,
       message: error.message || "Failed to retrieve payments.",
     });
@@ -185,50 +107,14 @@ export const getAllPayments = async (req, res) => {
 
 export const updatePaymentStatus = async (req, res) => {
   try {
-    const { status, transactionId, reference, notes } = req.body;
+    const { paymentId } = req.validated.params;
+    const { status, transactionId, reference, notes } = req.validated.body;
 
-    if (!status || !paymentStatuses.includes(status)) {
-      return res.status(400).json({
-        success: false,
-        message: "A valid payment status is required.",
-      });
-    }
-
-    if (
-      transactionId !== undefined &&
-      (typeof transactionId !== "string" || transactionId.length > 255)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid transaction ID.",
-      });
-    }
-
-    if (
-      reference !== undefined &&
-      (typeof reference !== "string" || reference.length > 255)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid payment reference.",
-      });
-    }
-
-    if (
-      notes !== undefined &&
-      (typeof notes !== "string" || notes.length > 1000)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Payment notes must be 1000 characters or fewer.",
-      });
-    }
-
-    const result = await paymentService.updatePaymentStatus(
-      req.params.paymentId,
-      status,
-      { transactionId, reference, notes },
-    );
+    const result = await paymentService.updatePaymentStatus(paymentId, status, {
+      transactionId,
+      reference,
+      notes,
+    });
 
     return res.status(200).json({
       success: true,

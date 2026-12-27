@@ -18,10 +18,8 @@ import { apiLimiter } from "./middleware/rateLimitMiddleware.js";
 
 const app = express();
 
-// Security headers
 app.use(helmet());
 
-// CORS
 app.use(
   cors({
     origin: process.env.CLIENT_URL || "http://localhost:5173",
@@ -29,11 +27,8 @@ app.use(
   }),
 );
 
-// Clerk authentication
-app.use(clerkMiddleware());
-
-// Request body limits
 app.use(express.json({ limit: "1mb" }));
+
 app.use(
   express.urlencoded({
     extended: true,
@@ -41,12 +36,11 @@ app.use(
   }),
 );
 
-// Request logging
 if (process.env.NODE_ENV === "development") {
   app.use(morgan("dev"));
 }
 
-// Health check
+// Public health endpoint — no Clerk authentication required.
 app.get("/api/v1/health", (req, res) => {
   res.status(200).json({
     success: true,
@@ -57,7 +51,12 @@ app.get("/api/v1/health", (req, res) => {
   });
 });
 
-// API routes
+// Apply rate limiting before Clerk processes API requests.
+app.use("/api/v1", apiLimiter);
+
+// Populate Clerk authentication context for protected routes.
+app.use(clerkMiddleware());
+
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/customers", customerRoutes);
 app.use("/api/v1/services", serviceCatalogRoutes);
@@ -67,13 +66,7 @@ app.use("/api/v1/fulfillments", fulfillmentRoutes);
 app.use("/api/v1/analytics", analyticsRoutes);
 app.use("/api/v1/notifications", notificationRoutes);
 
-// API rate limiting (300 requests per 15 minutes per IP)
-app.use("/api/v1", apiLimiter);
-
-// 404 handler
 app.use(notFound);
-
-// Centralized error handler
 app.use(errorHandler);
 
 export default app;
