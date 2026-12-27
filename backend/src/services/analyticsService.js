@@ -1,39 +1,51 @@
-import { prisma } from "../config/prisma.js";
+﻿import { prisma } from "../config/prisma.js";
 
-const getDateRange = (period = "month") => {
-  const now = new Date();
-  const start = new Date(now);
+const ACTIVE_ORDER_STATUSES = [
+  "PENDING",
+  "CONFIRMED",
+  "PICKUP_SCHEDULED",
+  "PICKED_UP",
+  "PROCESSING",
+  "READY_FOR_DELIVERY",
+  "OUT_FOR_DELIVERY",
+];
+
+const COMPLETED_ORDER_STATUS = "DELIVERED";
+const CANCELLED_ORDER_STATUS = "CANCELLED";
+
+const toNumber = (value) => Number(value ?? 0);
+
+const getDateRange = (period) => {
+  const endDate = new Date();
+  const startDate = new Date(endDate);
 
   if (period === "week") {
-    start.setDate(now.getDate() - 6);
-  } else if (period === "month") {
-    start.setDate(now.getDate() - 29);
+    startDate.setDate(startDate.getDate() - 6);
   } else if (period === "year") {
-    start.setMonth(now.getMonth() - 11, 1);
+    startDate.setMonth(startDate.getMonth() - 11);
+    startDate.setDate(1);
   } else {
-    throw new Error("Invalid reporting period.");
+    startDate.setDate(startDate.getDate() - 29);
   }
 
-  start.setHours(0, 0, 0, 0);
+  startDate.setHours(0, 0, 0, 0);
+  endDate.setHours(23, 59, 59, 999);
 
-  return { start, end: now };
+  return { startDate, endDate };
 };
 
-const getRevenueSummary = async (start, end) => {
-  const payments = await prisma.payment.findMany({
-    where: {
-      status: "PAID",
-      paidAt: {
-        gte: start,
-        lte: end,
-      },
-    },
-    select: {
-      amount: true,
-    },
-  });
+const getPaymentDate = (payment) => payment.paidAt ?? payment.createdAt;
 
-  return payments.reduce((total, payment) => total + Number(payment.amount), 0);
+const getRevenueBucket = (date, period) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  if (period === "year") {
+    return `${year}-${month}`;
+  }
+
+  return `${year}-${month}-${day}`;
 };
 
 export const analyticsService = {
@@ -64,27 +76,37 @@ export const analyticsService = {
       prisma.laundryOrder.count({
         where: {
           status: {
-            notIn: ["DELIVERED", "CANCELLED"],
+            in: ACTIVE_ORDER_STATUSES,
           },
         },
       }),
 
       prisma.laundryOrder.count({
-        where: { status: "DELIVERED" },
+        where: {
+          status: COMPLETED_ORDER_STATUS,
+        },
       }),
 
       prisma.laundryOrder.count({
-        where: { status: "CANCELLED" },
+        where: {
+          status: CANCELLED_ORDER_STATUS,
+        },
       }),
 
       prisma.payment.aggregate({
-        where: { status: "PAID" },
-        _sum: { amount: true },
+        where: {
+          status: "PAID",
+        },
+        _sum: {
+          amount: true,
+        },
       }),
 
       prisma.laundryOrder.findMany({
-        take: 10,
-        orderBy: { createdAt: "desc" },
+        take: 8,
+        orderBy: {
+          createdAt: "desc",
+        },
         include: {
           customer: {
             select: {
@@ -116,107 +138,144 @@ export const analyticsService = {
         activeOrders,
         completedOrders,
         cancelledOrders,
-        totalRevenue: Number(revenue._sum.amount || 0),
+        totalRevenue: toNumber(revenue._sum.amount),
       },
       recentOrders,
     };
   },
 
   getOrderStatistics: async () => {
-    const groupedOrders = await prisma.laundryOrder.groupBy({
-      by: ["status"],
-      _count: {
-        _all: true,
-      },
-      orderBy: {
-        status: "asc",
-      },
-    });
+    const [
+      totalOrders,
+      statusCounts,
+      paymentCounts,
+      revenue,
+    ] = await Promise.all([
+      prisma.laundryOrder.count(),
 
-    const statusCounts = Object.fromEntries(
-      groupedOrders.map((item) => [item.status, item._count._all]),
+      prisma.laundryOrder.groupBy({
+        by: ["status"],
+        _count: {
+          _all: true,
+        },
+      }),
+
+      prisma.laundryOrder.groupBy({
+        by: ["paymentStatus"],
+        _count: {
+          _all: true,
+        },
+      }),
+
+      prisma.payment.aggregate({
+        where: {
+          status: "PAID",
+        },
+        _sum: {
+          amount: true,
+        },
+      }),
+    ]);
+
+    const ordersByStatus = Object.fromEntries(
+      statusCounts.map((item) => [
+        item.status,
+        item._count._all,
+      ]),
+    );
+
+    const ordersByPaymentStatus = Object.fromEntries(
+      paymentCounts.map((item) => [
+        item.paymentStatus,
+        item._count._all,
+      ]),
     );
 
     return {
-      totalOrders: groupedOrders.reduce(
-        (total, item) => total + item._count._all,
+      totalOrders,
+      activeOrders: ACTIVE_ORDER_STATUSES.reduce(
+        (total, status) => total + (ordersByStatus[status] ?? 0),
         0,
       ),
-      statusCounts,
+      completedOrders: ordersByStatus[COMPLETED_ORDER_STATUS] ?? 0,
+      cancelledOrders: ordersByStatus[CANCELLED_ORDER_STATUS] ?? 0,
+      totalRevenue: toNumber(revenue._sum.amount),
+      ordersByStatus,
+      ordersByPaymentStatus,
     };
   },
 
   getRevenueReport: async (period = "month") => {
-    const { start, end } = getDateRange(period);
+    const { startDate, endDate } = getDateRange(period);
 
     const payments = await prisma.payment.findMany({
       where: {
         status: "PAID",
-        paidAt: {
-          gte: start,
-          lte: end,
-        },
+        OR: [
+          {
+            paidAt: {
+              gte: startDate,
+              lte: endDate,
+            },
+          },
+          {
+            paidAt: null,
+            createdAt: {
+              gte: startDate,
+              lte: endDate,
+            },
+          },
+        ],
       },
       select: {
         amount: true,
         paidAt: true,
+        createdAt: true,
       },
       orderBy: {
-        paidAt: "asc",
+        createdAt: "asc",
       },
     });
 
-    const revenueByDate = new Map();
+    const buckets = new Map();
 
     for (const payment of payments) {
-      if (!payment.paidAt) continue;
+      const paymentDate = getPaymentDate(payment);
+      const bucket = getRevenueBucket(paymentDate, period);
 
-      let key;
-
-      if (period === "year") {
-        key = `${payment.paidAt.getFullYear()}-${String(
-          payment.paidAt.getMonth() + 1,
-        ).padStart(2, "0")}`;
-      } else {
-        key = payment.paidAt.toISOString().slice(0, 10);
+      if (!buckets.has(bucket)) {
+        buckets.set(bucket, {
+          date: bucket,
+          revenue: 0,
+          payments: 0,
+        });
       }
 
-      const current = revenueByDate.get(key) || 0;
-
-      revenueByDate.set(key, current + Number(payment.amount));
+      const entry = buckets.get(bucket);
+      entry.revenue += toNumber(payment.amount);
+      entry.payments += 1;
     }
 
-    const entries = Array.from(revenueByDate, ([date, amount]) => ({
-      date,
-      revenue: Number(amount.toFixed(2)),
-    }));
+    const data = Array.from(buckets.values()).sort((a, b) =>
+      a.date.localeCompare(b.date),
+    );
 
     return {
       period,
-      startDate: start,
-      endDate: end,
-      totalRevenue: Number(
-        payments
-          .reduce((total, payment) => total + Number(payment.amount), 0)
-          .toFixed(2),
+      startDate,
+      endDate,
+      totalRevenue: data.reduce(
+        (total, item) => total + item.revenue,
+        0,
       ),
-      transactionCount: payments.length,
-      report: entries,
+      totalPayments: payments.length,
+      data,
     };
   },
 
   getPopularServices: async () => {
-    const popularServices = await prisma.orderItem.groupBy({
+    const popularItems = await prisma.orderItem.groupBy({
       by: ["serviceId"],
-      where: {
-        order: {
-          is: {
-            status: {
-              not: "CANCELLED",
-            },
-          },
-        },
-      },
       _sum: {
         quantity: true,
         totalPrice: true,
@@ -232,82 +291,92 @@ export const analyticsService = {
       take: 10,
     });
 
-    const services = await Promise.all(
-      popularServices.map(async (item) => {
-        const service = await prisma.service.findUnique({
-          where: { id: item.serviceId },
-          select: {
-            id: true,
-            name: true,
-            category: {
-              select: {
-                name: true,
-              },
-            },
-          },
-        });
+    if (popularItems.length === 0) {
+      return [];
+    }
 
-        return {
-          service,
-          totalQuantity: Number(item._sum.quantity || 0),
-          totalSales: Number(item._sum.totalPrice || 0),
-          orderItemCount: item._count._all,
-        };
-      }),
+    const services = await prisma.service.findMany({
+      where: {
+        id: {
+          in: popularItems.map((item) => item.serviceId),
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        category: {
+          select: {
+            name: true,
+          },
+        },
+      },
+    });
+
+    const serviceMap = new Map(
+      services.map((service) => [service.id, service]),
     );
 
-    return services.filter((item) => item.service);
+    return popularItems.map((item) => {
+      const service = serviceMap.get(item.serviceId);
+
+      return {
+        serviceId: item.serviceId,
+        serviceName: service?.name ?? "Unknown service",
+        categoryName: service?.category?.name ?? null,
+        totalQuantity: toNumber(item._sum.quantity),
+        totalRevenue: toNumber(item._sum.totalPrice),
+        orderItemCount: item._count._all,
+      };
+    });
   },
 
   getStaffPerformance: async () => {
-    const staffMembers = await prisma.user.findMany({
+    const staff = await prisma.user.findMany({
       where: {
         role: "STAFF",
+        isActive: true,
       },
       select: {
         id: true,
         firstName: true,
         lastName: true,
         email: true,
-        isActive: true,
         assignedOrders: {
           select: {
             id: true,
             status: true,
+            total: true,
           },
         },
-        fulfillments: {
-          where: {
-            status: "COMPLETED",
-          },
-          select: {
-            id: true,
-            type: true,
-          },
-        },
-      },
-      orderBy: {
-        createdAt: "desc",
       },
     });
 
-    return staffMembers.map((staff) => ({
-      id: staff.id,
-      firstName: staff.firstName,
-      lastName: staff.lastName,
-      email: staff.email,
-      isActive: staff.isActive,
-      assignedOrders: staff.assignedOrders.length,
-      completedOrders: staff.assignedOrders.filter(
-        (order) => order.status === "DELIVERED",
-      ).length,
-      completedFulfillments: staff.fulfillments.length,
-      completedPickups: staff.fulfillments.filter(
-        (item) => item.type === "PICKUP",
-      ).length,
-      completedDeliveries: staff.fulfillments.filter(
-        (item) => item.type === "DELIVERY",
-      ).length,
-    }));
+    return staff
+      .map((member) => {
+        const assignedOrders = member.assignedOrders;
+
+        const completedOrders = assignedOrders.filter(
+          (order) => order.status === COMPLETED_ORDER_STATUS,
+        );
+
+        const activeOrders = assignedOrders.filter((order) =>
+          ACTIVE_ORDER_STATUSES.includes(order.status),
+        );
+
+        return {
+          id: member.id,
+          firstName: member.firstName,
+          lastName: member.lastName,
+          email: member.email,
+          totalOrders: assignedOrders.length,
+          activeOrders: activeOrders.length,
+          completedOrders: completedOrders.length,
+          completedOrderValue: completedOrders.reduce(
+            (total, order) => total + toNumber(order.total),
+            0,
+          ),
+        };
+      })
+      .sort((a, b) => b.completedOrders - a.completedOrders);
   },
 };
