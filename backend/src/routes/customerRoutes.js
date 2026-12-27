@@ -58,7 +58,7 @@ router.delete(
 
 router.patch(
   "/me/addresses/:addressId/default",
-  validate(customerAddressActionSchema),
+  validate(customerAddressIdSchema),
   setDefaultCustomerAddress,
 );
 

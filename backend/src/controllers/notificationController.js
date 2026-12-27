@@ -1,39 +1,12 @@
 import { notificationService } from "../services/notificationService.js";
 
-const getPagination = (query) => {
-  const page = Number(query.page || 1);
-  const limit = Number(query.limit || 20);
-
-  if (
-    !Number.isInteger(page) ||
-    !Number.isInteger(limit) ||
-    page < 1 ||
-    limit < 1 ||
-    limit > 100
-  ) {
-    return null;
-  }
-
-  return { page, limit };
-};
-
 export const getMyNotifications = async (req, res) => {
   try {
-    const pagination = getPagination(req.query);
-
-    if (!pagination) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Invalid pagination. Page must be positive and limit must be between 1 and 100.",
-      });
-    }
-
-    const unreadOnly =
-      req.validated?.query?.unreadOnly ?? req.query.unreadOnly === "true";
+    const { page, limit, unreadOnly } = req.validated.query;
 
     const result = await notificationService.getUserNotifications(req.user.id, {
-      ...pagination,
+      page,
+      limit,
       unreadOnly,
     });
 
@@ -73,9 +46,11 @@ export const getUnreadNotificationCount = async (req, res) => {
 
 export const markNotificationAsRead = async (req, res) => {
   try {
+    const { notificationId } = req.validated.params;
+
     const notification = await notificationService.markAsRead(
       req.user.id,
-      req.params.notificationId,
+      notificationId,
     );
 
     if (!notification) {
@@ -121,9 +96,11 @@ export const markAllNotificationsAsRead = async (req, res) => {
 
 export const deleteNotification = async (req, res) => {
   try {
+    const { notificationId } = req.validated.params;
+
     const deleted = await notificationService.deleteNotification(
       req.user.id,
-      req.params.notificationId,
+      notificationId,
     );
 
     if (!deleted) {

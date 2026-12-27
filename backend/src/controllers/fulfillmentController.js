@@ -1,44 +1,6 @@
 import { fulfillmentService } from "../services/fulfillmentService.js";
 
-const fulfillmentTypes = ["PICKUP", "DELIVERY"];
-
-const fulfillmentStatuses = [
-  "SCHEDULED",
-  "ASSIGNED",
-  "IN_TRANSIT",
-  "COMPLETED",
-  "FAILED",
-  "CANCELLED",
-];
-
-const getPagination = (query) => {
-  const page = Number(query.page || 1);
-  const limit = Number(query.limit || 10);
-
-  if (
-    !Number.isInteger(page) ||
-    !Number.isInteger(limit) ||
-    page < 1 ||
-    limit < 1 ||
-    limit > 100
-  ) {
-    throw new Error("Invalid pagination parameters.");
-  }
-
-  return { page, limit };
-};
-
-const validateSchedule = (value) => {
-  if (!value || typeof value !== "string") {
-    return false;
-  }
-
-  const date = new Date(value);
-
-  return !Number.isNaN(date.getTime()) && date > new Date();
-};
-
-const getErrorStatus = (message) => {
+const getErrorStatus = (message = "") => {
   if (
     message === "Order not found." ||
     message === "Fulfillment not found." ||
@@ -82,9 +44,11 @@ export const getCustomerFulfillments = async (req, res) => {
 
 export const getCustomerFulfillmentById = async (req, res) => {
   try {
+    const { fulfillmentId } = req.validated.params;
+
     const fulfillment = await fulfillmentService.getCustomerFulfillmentById(
       req.user.id,
-      req.params.fulfillmentId,
+      fulfillmentId,
     );
 
     if (!fulfillment) {
@@ -109,28 +73,13 @@ export const getCustomerFulfillmentById = async (req, res) => {
 
 export const getAllFulfillments = async (req, res) => {
   try {
-    const { status, type } = req.query;
-
-    if (status && !fulfillmentStatuses.includes(status)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid fulfillment status filter.",
-      });
-    }
-
-    if (type && !fulfillmentTypes.includes(type)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid fulfillment type filter.",
-      });
-    }
-
-    const pagination = getPagination(req.query);
+    const { status, type, page, limit } = req.validated.query;
 
     const result = await fulfillmentService.getAllFulfillments({
       status,
       type,
-      ...pagination,
+      page,
+      limit,
     });
 
     return res.status(200).json({
@@ -139,10 +88,7 @@ export const getAllFulfillments = async (req, res) => {
       data: result,
     });
   } catch (error) {
-    const statusCode =
-      error.message === "Invalid pagination parameters." ? 400 : 500;
-
-    return res.status(statusCode).json({
+    return res.status(500).json({
       success: false,
       message: error.message || "Failed to retrieve fulfillments.",
     });
@@ -170,48 +116,7 @@ export const getStaffFulfillments = async (req, res) => {
 
 export const createFulfillment = async (req, res) => {
   try {
-    const { orderId, addressId, type, scheduledAt, notes } = req.body;
-
-    if (
-      !orderId ||
-      typeof orderId !== "string" ||
-      !fulfillmentTypes.includes(type) ||
-      !validateSchedule(scheduledAt)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Valid order, fulfillment type, and future schedule are required.",
-      });
-    }
-
-    if (
-      addressId !== undefined &&
-      addressId !== null &&
-      typeof addressId !== "string"
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid address ID.",
-      });
-    }
-
-    if (
-      notes !== undefined &&
-      (typeof notes !== "string" || notes.length > 1000)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Notes must be 1000 characters or fewer.",
-      });
-    }
-
-    if (type === "DELIVERY" && !addressId) {
-      return res.status(400).json({
-        success: false,
-        message: "A delivery address is required.",
-      });
-    }
+    const { orderId, addressId, type, scheduledAt, notes } = req.validated.body;
 
     const fulfillment = await fulfillmentService.createFulfillment({
       orderId,
@@ -236,17 +141,11 @@ export const createFulfillment = async (req, res) => {
 
 export const assignStaff = async (req, res) => {
   try {
-    const { staffId } = req.body;
-
-    if (!staffId || typeof staffId !== "string") {
-      return res.status(400).json({
-        success: false,
-        message: "A valid staff ID is required.",
-      });
-    }
+    const { fulfillmentId } = req.validated.params;
+    const { staffId } = req.validated.body;
 
     const fulfillment = await fulfillmentService.assignStaff(
-      req.params.fulfillmentId,
+      fulfillmentId,
       staffId,
     );
 
@@ -265,29 +164,13 @@ export const assignStaff = async (req, res) => {
 
 export const updateSchedule = async (req, res) => {
   try {
-    const { scheduledAt, notes } = req.body;
+    const { fulfillmentId } = req.validated.params;
+    const { scheduledAt, notes } = req.validated.body;
 
-    if (!validateSchedule(scheduledAt)) {
-      return res.status(400).json({
-        success: false,
-        message: "A valid future schedule is required.",
-      });
-    }
-
-    if (
-      notes !== undefined &&
-      (typeof notes !== "string" || notes.length > 1000)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Notes must be 1000 characters or fewer.",
-      });
-    }
-
-    const fulfillment = await fulfillmentService.updateSchedule(
-      req.params.fulfillmentId,
-      { scheduledAt, notes },
-    );
+    const fulfillment = await fulfillmentService.updateSchedule(fulfillmentId, {
+      scheduledAt,
+      notes,
+    });
 
     return res.status(200).json({
       success: true,
@@ -304,27 +187,11 @@ export const updateSchedule = async (req, res) => {
 
 export const updateFulfillmentStatus = async (req, res) => {
   try {
-    const { status, notes } = req.body;
-
-    if (!status || !fulfillmentStatuses.includes(status)) {
-      return res.status(400).json({
-        success: false,
-        message: "A valid fulfillment status is required.",
-      });
-    }
-
-    if (
-      notes !== undefined &&
-      (typeof notes !== "string" || notes.length > 1000)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Notes must be 1000 characters or fewer.",
-      });
-    }
+    const { fulfillmentId } = req.validated.params;
+    const { status, notes } = req.validated.body;
 
     const fulfillment = await fulfillmentService.updateFulfillmentStatus(
-      req.params.fulfillmentId,
+      fulfillmentId,
       req.user,
       status,
       notes,

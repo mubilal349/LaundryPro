@@ -1,7 +1,5 @@
 import { analyticsService } from "../services/analyticsService.js";
 
-const validPeriods = ["week", "month", "year"];
-
 export const getDashboardOverview = async (req, res) => {
   try {
     const overview = await analyticsService.getDashboardOverview();
@@ -42,14 +40,7 @@ export const getOrderStatistics = async (req, res) => {
 
 export const getRevenueReport = async (req, res) => {
   try {
-    const period = req.validated?.query?.period ?? req.query.period ?? "month";
-
-    if (!validPeriods.includes(period)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid period. Use week, month, or year.",
-      });
-    }
+    const { period } = req.validated.query;
 
     const report = await analyticsService.getRevenueReport(period);
 
