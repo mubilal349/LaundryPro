@@ -41,19 +41,18 @@ export default function ThemeToggle() {
       onClick={toggleTheme}
       aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
       aria-pressed={isDark}
-      className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-all duration-200 hover:border-blue-300 hover:bg-slate-50 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-slate-600 dark:hover:bg-slate-800"
+      title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 shadow-sm transition-all duration-200 hover:border-blue-300 hover:bg-slate-50 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-slate-600 dark:hover:bg-slate-800 sm:h-auto sm:w-auto sm:px-4 sm:py-2.5"
     >
       {isDark ? (
-        <>
-          <Sun size={17} className="text-amber-400" />
-          <span>Light mode</span>
-        </>
+        <Sun size={18} className="shrink-0 text-amber-400" />
       ) : (
-        <>
-          <Moon size={17} className="text-indigo-500" />
-          <span>Dark mode</span>
-        </>
+        <Moon size={18} className="shrink-0 text-indigo-500" />
       )}
+
+      <span className="hidden sm:inline">
+        {isDark ? "Light mode" : "Dark mode"}
+      </span>
     </button>
   );
 }

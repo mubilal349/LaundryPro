@@ -32,12 +32,20 @@ const calculateCustomerStatistics = (orders) => ({
     .length,
 });
 
+const calculateCustomerOrderStatuses = (orders) =>
+  orders.reduce((counts, order) => {
+    const status = order.status || "UNKNOWN";
+    counts[status] = (counts[status] || 0) + 1;
+    return counts;
+  }, {});
+
 export default function DashboardPage() {
   const { role } = useAppAuth();
   const isAdmin = role === "ADMIN";
 
   const [statistics, setStatistics] = useState(null);
   const [recentOrders, setRecentOrders] = useState([]);
+  const [orderStatusCounts, setOrderStatusCounts] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -48,19 +56,24 @@ export default function DashboardPage() {
         setError("");
 
         if (isAdmin) {
-          // Admin dashboard: business-wide analytics.
-          const overview = await analyticsService.getDashboardOverview();
+          const [overview, orderStatistics] = await Promise.all([
+            analyticsService.getDashboardOverview(),
+            analyticsService.getOrderStatistics(),
+          ]);
 
           setStatistics(overview.statistics ?? null);
+
           setRecentOrders(
             Array.isArray(overview.recentOrders) ? overview.recentOrders : [],
           );
+
+          setOrderStatusCounts(orderStatistics.ordersByStatus ?? {});
         } else {
-          // Customer dashboard: only the signed-in customer's orders.
           const orders = await orderService.getMyOrders();
 
           setStatistics(calculateCustomerStatistics(orders));
           setRecentOrders(orders);
+          setOrderStatusCounts(calculateCustomerOrderStatuses(orders));
         }
 
         if (showToast) {
@@ -133,7 +146,12 @@ export default function DashboardPage() {
 
         <DashboardStats statistics={statistics} loading={loading} role={role} />
 
-        <RecentOrders orders={recentOrders} loading={loading} role={role} />
+        <RecentOrders
+          orders={recentOrders}
+          orderStatusCounts={orderStatusCounts}
+          loading={loading}
+          role={role}
+        />
 
         <AccountInformation />
       </div>
