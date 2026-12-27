@@ -5,6 +5,7 @@ import ProtectedRoute from "../components/auth/ProtectedRoute";
 import SignInPage from "../pages/sign-in-page/SignInPage";
 import SignUpPage from "../pages/sign-up-page/SignUp";
 import DashboardPage from "../pages/DashboardPage";
+import OrdersPage from "../pages/customer/OrdersPage";
 
 export default function AppRoutes() {
   return (
@@ -18,6 +19,15 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute>
             <DashboardPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/orders"
+        element={
+          <ProtectedRoute allowedRoles={["CUSTOMER"]}>
+            <OrdersPage />
           </ProtectedRoute>
         }
       />

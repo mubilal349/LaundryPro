@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import BrandLogo from "../common/BrandLogo";
+import { useAppAuth } from "../../context/AuthContext";
 
 const navigation = [
   {
@@ -22,7 +23,8 @@ const navigation = [
     label: "My Orders",
     path: "/orders",
     icon: Package,
-    enabled: false,
+    enabled: true,
+    customerOnly: true,
   },
   {
     label: "Schedule Pickup",
@@ -45,6 +47,12 @@ const navigation = [
 ];
 
 export default function DashboardSidebar({ isOpen, onClose }) {
+  const { role } = useAppAuth();
+
+  const visibleNavigation = navigation.filter(
+    (item) => !item.customerOnly || role === "CUSTOMER",
+  );
+
   return (
     <>
       {isOpen && (
@@ -80,7 +88,7 @@ export default function DashboardSidebar({ isOpen, onClose }) {
           </p>
 
           <nav className="space-y-1">
-            {navigation.map((item) => {
+            {visibleNavigation.map((item) => {
               const Icon = item.icon;
 
               if (!item.enabled) {
