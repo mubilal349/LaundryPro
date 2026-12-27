@@ -7,6 +7,8 @@ import {
   UserRound,
   X,
   Sparkles,
+  PlusCircle,
+  Settings2,
 } from "lucide-react";
 
 import BrandLogo from "../common/BrandLogo";
@@ -18,6 +20,20 @@ const navigation = [
     path: "/dashboard",
     icon: LayoutDashboard,
     enabled: true,
+  },
+  {
+    label: "Service Management",
+    path: "/admin/services",
+    icon: Settings2,
+    enabled: true,
+    adminOnly: true,
+  },
+  {
+    label: "Create Order",
+    path: "/orders/create",
+    icon: PlusCircle,
+    enabled: true,
+    customerOnly: true,
   },
   {
     label: "My Orders",
@@ -49,9 +65,12 @@ const navigation = [
 export default function DashboardSidebar({ isOpen, onClose }) {
   const { role } = useAppAuth();
 
-  const visibleNavigation = navigation.filter(
-    (item) => !item.customerOnly || role === "CUSTOMER",
-  );
+  const visibleNavigation = navigation.filter((item) => {
+    if (item.adminOnly) return role === "ADMIN";
+    if (item.customerOnly) return role === "CUSTOMER";
+
+    return true;
+  });
 
   return (
     <>

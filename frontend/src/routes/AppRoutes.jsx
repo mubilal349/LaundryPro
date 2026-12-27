@@ -6,6 +6,8 @@ import SignInPage from "../pages/sign-in-page/SignInPage";
 import SignUpPage from "../pages/sign-up-page/SignUp";
 import DashboardPage from "../pages/DashboardPage";
 import OrdersPage from "../pages/customer/OrdersPage";
+import CreateOrderPage from "../pages/customer/CreateOrderPage";
+import ServiceManagementPage from "../pages/admin/ServiceManagementPage";
 
 export default function AppRoutes() {
   return (
@@ -28,6 +30,24 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["CUSTOMER"]}>
             <OrdersPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/orders/create"
+        element={
+          <ProtectedRoute allowedRoles={["CUSTOMER"]}>
+            <CreateOrderPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/admin/services"
+        element={
+          <ProtectedRoute allowedRoles={["ADMIN"]}>
+            <ServiceManagementPage />
           </ProtectedRoute>
         }
       />
