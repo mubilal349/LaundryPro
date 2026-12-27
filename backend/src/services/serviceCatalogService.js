@@ -15,6 +15,7 @@ const serviceInclude = {
     select: {
       id: true,
       name: true,
+      imageUrl: true,
       isActive: true,
     },
   },

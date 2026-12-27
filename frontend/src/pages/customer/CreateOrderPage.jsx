@@ -1,42 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Search,
-  Plus,
-  Minus,
   ShoppingBag,
-  Shirt,
   WashingMachine,
   AlertCircle,
-  CheckCircle2,
   RefreshCw,
   Trash2,
 } from "lucide-react";
 
 import DashboardLayout from "../../components/dashboard/DashboardLayout";
 import { serviceCatalogService } from "../../services/serviceCatalogService";
-
-const formatAmount = (amount) =>
-  `PKR ${Number(amount || 0).toLocaleString("en-PK", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-
-const formatUnit = (unit) => {
-  const units = {
-    PER_KG: "per kg",
-    PER_ITEM: "per item",
-    PER_LOAD: "per load",
-  };
-
-  return (
-    units[unit] ||
-    String(unit || "")
-      .replaceAll("_", " ")
-      .toLowerCase()
-  );
-};
-
-const getQuantityStep = (unit) => (unit === "PER_KG" ? 0.5 : 1);
+import ServiceCard, {
+  formatAmount,
+  formatUnit,
+  getQuantityStep,
+  SelectionBar,
+} from "../../components/customer/ServiceCard";
 
 function ServiceSkeleton() {
   return (
@@ -54,128 +33,6 @@ function ServiceSkeleton() {
         </div>
       ))}
     </div>
-  );
-}
-
-function ServiceCard({ service, selected, onAdd, onRemove, onQuantityChange }) {
-  const quantity = selected?.quantity || 0;
-  const step = getQuantityStep(service.unit);
-  const lineTotal = quantity * Number(service.pricePerUnit || 0);
-
-  const changeQuantity = (amount) => {
-    const nextQuantity = Math.max(0, quantity + amount);
-
-    if (nextQuantity === 0) {
-      onRemove(service.id);
-    } else {
-      onQuantityChange(service, nextQuantity);
-    }
-  };
-
-  return (
-    <article className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-teal-200 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-teal-800">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400">
-          {service.imageUrl ? (
-            <img
-              src={service.imageUrl}
-              alt={service.name}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <Shirt size={23} />
-          )}
-        </div>
-
-        {quantity > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-700 dark:bg-teal-900/30 dark:text-teal-400">
-            <CheckCircle2 size={13} />
-            Added
-          </span>
-        )}
-      </div>
-
-      <div className="mt-5 flex-1">
-        <p className="text-xs font-semibold uppercase tracking-wide text-teal-700 dark:text-teal-400">
-          {service.category?.name || "Laundry service"}
-        </p>
-
-        <h3 className="mt-1 text-base font-bold text-slate-900 dark:text-white">
-          {service.name}
-        </h3>
-
-        <p className="mt-2 min-h-10 text-sm leading-5 text-slate-500 dark:text-slate-400">
-          {service.description || "Professional laundry care for your clothes."}
-        </p>
-      </div>
-
-      <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <p className="text-lg font-extrabold text-slate-900 dark:text-white">
-              {formatAmount(service.pricePerUnit)}
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {formatUnit(service.unit)}
-            </p>
-          </div>
-
-          {quantity === 0 ? (
-            <button
-              type="button"
-              onClick={() => onAdd(service)}
-              className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700"
-            >
-              <Plus size={16} />
-              Add
-            </button>
-          ) : (
-            <div className="flex items-center gap-2 rounded-xl border border-slate-200 p-1 dark:border-slate-700">
-              <button
-                type="button"
-                onClick={() => changeQuantity(-step)}
-                aria-label={`Decrease ${service.name} quantity`}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                <Minus size={15} />
-              </button>
-
-              <input
-                type="number"
-                min={step}
-                step={step}
-                value={quantity}
-                aria-label={`${service.name} quantity`}
-                onChange={(event) =>
-                  onQuantityChange(service, event.target.value)
-                }
-                className="w-14 bg-transparent text-center text-sm font-bold text-slate-900 outline-none dark:text-white"
-              />
-
-              <button
-                type="button"
-                onClick={() => changeQuantity(step)}
-                aria-label={`Increase ${service.name} quantity`}
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-50 text-teal-700 transition hover:bg-teal-100 dark:bg-teal-900/40 dark:text-teal-400 dark:hover:bg-teal-900"
-              >
-                <Plus size={15} />
-              </button>
-            </div>
-          )}
-        </div>
-
-        {quantity > 0 && (
-          <div className="mt-4 flex items-center justify-between rounded-lg bg-teal-50 px-3 py-2 dark:bg-teal-900/20">
-            <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
-              {quantity} {formatUnit(service.unit).replace("per ", "")}
-            </span>
-            <span className="text-sm font-bold text-teal-800 dark:text-teal-400">
-              {formatAmount(lineTotal)}
-            </span>
-          </div>
-        )}
-      </div>
-    </article>
   );
 }
 
@@ -447,7 +304,10 @@ export default function CreateOrderPage() {
           </div>
         )}
 
-        <section className="rounded-2xl border border-teal-200 bg-teal-50 p-5 dark:border-teal-900/60 dark:bg-teal-950/20 sm:p-6">
+        <section
+          id="order-selection"
+          className="rounded-2xl border border-teal-200 bg-teal-50 p-5 dark:border-teal-900/60 dark:bg-teal-950/20 sm:p-6"
+        >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="flex items-center gap-2">

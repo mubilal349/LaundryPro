@@ -119,6 +119,33 @@ function CategoryImage({ category }) {
   );
 }
 
+function ServiceImage({ service }) {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  const imageUrl =
+    service.imageUrl?.trim() || service.category?.imageUrl?.trim();
+
+  if (!imageUrl || imageFailed) {
+    return (
+      <div className="flex h-20 w-24 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-50 to-cyan-100 text-teal-700 dark:from-teal-900/30 dark:to-cyan-900/30 dark:text-teal-400">
+        <Package size={28} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-20 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
+      <img
+        src={imageUrl}
+        alt={service.name}
+        onError={() => setImageFailed(true)}
+        className="h-full w-full object-contain"
+        loading="lazy"
+      />
+    </div>
+  );
+}
+
 function EmptyState({ icon: Icon, title, description, action }) {
   return (
     <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center dark:border-slate-700 dark:bg-slate-900">
@@ -882,9 +909,7 @@ export default function ServiceManagementPage() {
                     className="flex flex-col gap-4 p-4 transition hover:bg-slate-50/70 dark:hover:bg-slate-800/30 sm:p-5 lg:flex-row lg:items-center lg:justify-between"
                   >
                     <div className="flex min-w-0 items-start gap-3">
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400">
-                        <Package size={21} />
-                      </div>
+                      <ServiceImage service={service} />
 
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
