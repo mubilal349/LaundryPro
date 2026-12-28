@@ -60,7 +60,7 @@ const navigation = [
     label: "My Addresses",
     path: "/addresses",
     icon: MapPin,
-    enabled: false,
+    enabled: true,
   },
   {
     label: "My Profile",
