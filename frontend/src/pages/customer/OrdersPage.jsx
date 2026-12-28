@@ -13,6 +13,10 @@ import {
   MapPin,
   Receipt,
   Layers3,
+  CheckCircle2,
+  Circle,
+  History,
+  Ban,
 } from "lucide-react";
 
 import DashboardLayout from "../../components/dashboard/DashboardLayout";
@@ -110,6 +114,59 @@ const FILTER_OPTIONS = [
   { value: "CANCELLED", label: "Cancelled" },
 ];
 
+// Customer-facing tracking stages.
+// PICKUP_SCHEDULED is represented by the Confirmed stage.
+const TRACKING_STAGES = [
+  {
+    key: "PENDING",
+    label: "Pending",
+    description: "Your order has been placed and is awaiting confirmation.",
+  },
+  {
+    key: "CONFIRMED",
+    label: "Confirmed",
+    description:
+      "Your order has been confirmed and pickup arrangements are underway.",
+    statuses: ["CONFIRMED", "PICKUP_SCHEDULED"],
+  },
+  {
+    key: "PICKED_UP",
+    label: "Picked Up",
+    description: "Your laundry has been collected.",
+  },
+  {
+    key: "PROCESSING",
+    label: "Processing",
+    description: "Your laundry is currently being cleaned.",
+  },
+  {
+    key: "READY_FOR_DELIVERY",
+    label: "Ready for Delivery",
+    description: "Your laundry is ready and awaiting delivery.",
+  },
+  {
+    key: "OUT_FOR_DELIVERY",
+    label: "Out for Delivery",
+    description: "Your order is on its way to your address.",
+  },
+  {
+    key: "DELIVERED",
+    label: "Delivered",
+    description: "Your laundry order has been successfully delivered.",
+  },
+];
+
+const STATUS_STAGE_INDEX = {
+  PENDING: 0,
+  CONFIRMED: 1,
+  PICKUP_SCHEDULED: 1,
+  PICKED_UP: 2,
+  PROCESSING: 3,
+  READY_FOR_DELIVERY: 4,
+  OUT_FOR_DELIVERY: 5,
+  DELIVERED: 6,
+};
+
 const formatStatus = (status) =>
   String(status || "UNKNOWN")
     .replaceAll("_", " ")
@@ -173,6 +230,210 @@ function StatusBadge({ status, payment = false }) {
     >
       {config.label}
     </span>
+  );
+}
+
+// Extract actual status history from the backend response.
+function getStatusHistory(order) {
+  return [...(order.statusHistory || [])].sort(
+    (a, b) =>
+      new Date(a.createdAt || 0).getTime() -
+      new Date(b.createdAt || 0).getTime(),
+  );
+}
+
+function TrackingTimeline({ order }) {
+  const currentStatus = String(order.status || "").toUpperCase();
+  const currentIndex = STATUS_STAGE_INDEX[currentStatus];
+
+  const history = getStatusHistory(order);
+
+  if (currentStatus === "CANCELLED") {
+    return (
+      <section className="rounded-2xl border border-red-200 bg-red-50/70 p-5 dark:border-red-900/50 dark:bg-red-950/20">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400">
+            <Ban size={21} />
+          </div>
+
+          <div>
+            <h3 className="font-bold text-red-800 dark:text-red-300">
+              Order Cancelled
+            </h3>
+            <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+              This order is no longer being processed.
+            </p>
+          </div>
+        </div>
+
+        {history.length > 0 && (
+          <div className="mt-4 border-t border-red-200 pt-3 dark:border-red-900/50">
+            {history
+              .filter((entry) => entry.newStatus === "CANCELLED")
+              .map((entry, index) => (
+                <div key={entry.id || index}>
+                  <p className="text-xs font-semibold text-red-800 dark:text-red-300">
+                    Cancelled on {formatDate(entry.createdAt, true)}
+                  </p>
+                  {entry.note && (
+                    <p className="mt-1 text-sm text-red-700 dark:text-red-400">
+                      {entry.note}
+                    </p>
+                  )}
+                </div>
+              ))}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  const getStageHistory = (stage) => {
+    const acceptedStatuses = stage.statuses || [stage.key];
+
+    return history.filter((entry) =>
+      acceptedStatuses.includes(String(entry.newStatus || "").toUpperCase()),
+    );
+  };
+
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800/40 sm:p-6">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+            <Package size={19} className="text-teal-600 dark:text-teal-400" />
+            Order Tracking
+          </h3>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Follow your order from placement to delivery.
+          </p>
+        </div>
+
+        <StatusBadge status={order.status} />
+      </div>
+
+      <div className="relative">
+        {TRACKING_STAGES.map((stage, index) => {
+          const isCompleted =
+            currentIndex !== undefined && index < currentIndex;
+
+          const isCurrent = currentIndex === index;
+
+          const isUpcoming = currentIndex === undefined || index > currentIndex;
+
+          const stageHistory = getStageHistory(stage);
+          const latestHistory = stageHistory.at(-1);
+
+          // Use the actual creation time for the initial pending stage
+          // if no matching history record is available.
+          const eventDate =
+            latestHistory?.createdAt ||
+            (stage.key === "PENDING" && index === 0 ? order.createdAt : null);
+
+          const eventNote = latestHistory?.note;
+
+          return (
+            <div key={stage.key} className="relative flex gap-4">
+              <div className="relative flex w-9 shrink-0 flex-col items-center">
+                <div
+                  className={`relative z-10 flex h-9 w-9 items-center justify-center rounded-full border-2 transition-colors ${
+                    isCompleted
+                      ? "border-emerald-500 bg-emerald-500 text-white"
+                      : isCurrent
+                        ? "border-teal-600 bg-teal-600 text-white shadow-md shadow-teal-600/20"
+                        : "border-slate-200 bg-white text-slate-400 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-500"
+                  }`}
+                >
+                  {isCompleted ? (
+                    <CheckCircle2 size={19} />
+                  ) : isCurrent ? (
+                    <Clock3 size={18} />
+                  ) : (
+                    <Circle size={16} />
+                  )}
+                </div>
+
+                {index !== TRACKING_STAGES.length - 1 && (
+                  <div
+                    className={`my-1 min-h-[38px] w-0.5 flex-1 ${
+                      isCompleted
+                        ? "bg-emerald-500"
+                        : "bg-slate-200 dark:bg-slate-700"
+                    }`}
+                  />
+                )}
+              </div>
+
+              <div
+                className={`min-w-0 flex-1 ${
+                  index !== TRACKING_STAGES.length - 1 ? "pb-6" : "pb-1"
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4
+                    className={`text-sm font-bold ${
+                      isUpcoming
+                        ? "text-slate-400 dark:text-slate-500"
+                        : "text-slate-900 dark:text-white"
+                    }`}
+                  >
+                    {stage.label}
+                  </h4>
+
+                  {isCurrent && (
+                    <span className="rounded-full bg-teal-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-teal-700 dark:bg-teal-900/30 dark:text-teal-400">
+                      Current status
+                    </span>
+                  )}
+
+                  {isCompleted && (
+                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+                      Completed
+                    </span>
+                  )}
+                </div>
+
+                <p
+                  className={`mt-1 text-xs leading-5 ${
+                    isUpcoming
+                      ? "text-slate-400 dark:text-slate-500"
+                      : "text-slate-500 dark:text-slate-400"
+                  }`}
+                >
+                  {stage.description}
+                </p>
+
+                {(isCompleted || isCurrent) && eventDate && (
+                  <p className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <CalendarDays size={12} />
+                    {formatDate(eventDate, true)}
+                  </p>
+                )}
+
+                {(isCompleted || isCurrent) && eventNote && (
+                  <div className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {eventNote}
+                  </div>
+                )}
+
+                {isUpcoming && (
+                  <p className="mt-2 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                    Awaiting update
+                  </p>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {currentIndex === undefined && currentStatus !== "CANCELLED" && (
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-300">
+          Your order is currently {formatStatus(currentStatus)}. Tracking will
+          update when it enters the processing stages.
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -298,9 +559,11 @@ function OrderDetailsModal({ order, onClose }) {
 
         <div className="space-y-6 p-5 sm:p-6">
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={order.status} />
             <StatusBadge status={order.paymentStatus} payment />
           </div>
+
+          {/* Full customer-facing order tracking timeline */}
+          <TrackingTimeline order={order} />
 
           <div>
             <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
@@ -414,6 +677,7 @@ function OrderDetailsModal({ order, onClose }) {
 function OrderCard({ order, onViewDetails }) {
   const pickup = getPickupFulfillment(order);
   const serviceNames = getServiceNames(order);
+
   const itemCount = (order.items || []).reduce(
     (total, item) => total + Number(item.quantity || 0),
     0,
@@ -524,6 +788,17 @@ export default function OrdersPage() {
 
       const response = await orderService.getMyOrders();
       setOrders(Array.isArray(response) ? response : []);
+
+      // Keep the open details modal synchronized after refreshing.
+      if (selectedOrder?.id) {
+        const refreshedOrder = response?.find(
+          (order) => order.id === selectedOrder.id,
+        );
+
+        if (refreshedOrder) {
+          setSelectedOrder(refreshedOrder);
+        }
+      }
     } catch (requestError) {
       setError(
         requestError.message || "Unable to load your orders. Please try again.",
@@ -535,6 +810,8 @@ export default function OrdersPage() {
 
   useEffect(() => {
     fetchOrders();
+    // Initial fetch only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const filteredOrders = useMemo(() => {
