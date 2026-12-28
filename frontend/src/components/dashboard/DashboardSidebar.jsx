@@ -66,7 +66,7 @@ const navigation = [
     label: "My Profile",
     path: "/profile",
     icon: UserRound,
-    enabled: false,
+    enabled: true,
   },
 ];
 

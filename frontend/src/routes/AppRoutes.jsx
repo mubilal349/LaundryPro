@@ -9,6 +9,7 @@ import OrdersPage from "../pages/customer/OrdersPage";
 import CreateOrderPage from "../pages/customer/CreateOrderPage";
 import ServiceManagementPage from "../pages/admin/ServiceManagementPage";
 import OrderManagementPage from "../pages/admin/OrderManagementPage";
+import ProfilePage from "../pages/customer/ProfilePage";
 
 export default function AppRoutes() {
   return (
@@ -39,6 +40,15 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["CUSTOMER"]}>
             <CreateOrderPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute allowedRoles={["CUSTOMER"]}>
+            <ProfilePage />
           </ProtectedRoute>
         }
       />

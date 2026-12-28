@@ -1,6 +1,18 @@
 import apiClient from "./api/apiClient";
 
 export const customerService = {
+  getMyProfile: async () => {
+    const response = await apiClient.get("/customers/me");
+
+    return response?.data?.user ?? null;
+  },
+
+  updateMyProfile: async (profileData) => {
+    const response = await apiClient.patch("/customers/me", profileData);
+
+    return response?.data?.user ?? null;
+  },
+
   getMyAddresses: async () => {
     const response = await apiClient.get("/customers/me/addresses");
 
