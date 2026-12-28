@@ -8,12 +8,12 @@ import DashboardPage from "../pages/DashboardPage";
 import OrdersPage from "../pages/customer/OrdersPage";
 import CreateOrderPage from "../pages/customer/CreateOrderPage";
 import ServiceManagementPage from "../pages/admin/ServiceManagementPage";
+import OrderManagementPage from "../pages/admin/OrderManagementPage";
 
 export default function AppRoutes() {
   return (
     <Routes>
       <Route path="/sign-in/*" element={<SignInPage />} />
-
       <Route path="/sign-up/*" element={<SignUpPage />} />
 
       <Route
@@ -52,8 +52,16 @@ export default function AppRoutes() {
         }
       />
 
-      <Route path="/" element={<Navigate to="/dashboard" replace />} />
+      <Route
+        path="/admin/orders"
+        element={
+          <ProtectedRoute allowedRoles={["ADMIN"]}>
+            <OrderManagementPage />
+          </ProtectedRoute>
+        }
+      />
 
+      <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

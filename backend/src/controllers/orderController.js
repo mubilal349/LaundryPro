@@ -13,7 +13,12 @@ const handleError = (res, error) => {
     });
   }
 
-  if (message.includes("unavailable") || message.includes("can be cancelled")) {
+  if (
+    message.includes("unavailable") ||
+    message.includes("can be cancelled") ||
+    message.includes("status") ||
+    message.includes("transition")
+  ) {
     return res.status(400).json({
       success: false,
       message,
@@ -106,10 +111,15 @@ export const cancelCustomerOrder = async (req, res) => {
 
 export const getAllOrders = async (req, res) => {
   try {
-    const { status, page, limit } = req.validated.query;
+    const { search, status, paymentStatus, dateFrom, dateTo, page, limit } =
+      req.validated.query;
 
     const result = await orderService.getAllOrders({
+      search,
       status,
+      paymentStatus,
+      dateFrom,
+      dateTo,
       page,
       limit,
     });

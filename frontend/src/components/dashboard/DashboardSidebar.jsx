@@ -9,6 +9,7 @@ import {
   Sparkles,
   PlusCircle,
   Settings2,
+  ClipboardList,
 } from "lucide-react";
 
 import BrandLogo from "../common/BrandLogo";
@@ -20,6 +21,13 @@ const navigation = [
     path: "/dashboard",
     icon: LayoutDashboard,
     enabled: true,
+  },
+  {
+    label: "Order Management",
+    path: "/admin/orders",
+    icon: ClipboardList,
+    enabled: true,
+    adminOnly: true,
   },
   {
     label: "Service Management",

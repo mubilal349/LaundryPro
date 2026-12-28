@@ -52,6 +52,88 @@ const notifyAdmins = async (tx, notification) => {
   });
 };
 
+const allowedOrderTransitions = {
+  DRAFT: ["PENDING", "CANCELLED"],
+  PENDING: ["CONFIRMED", "CANCELLED"],
+  CONFIRMED: ["PICKUP_SCHEDULED", "PICKED_UP", "CANCELLED"],
+  PICKUP_SCHEDULED: ["PICKED_UP", "CANCELLED"],
+  PICKED_UP: ["PROCESSING", "CANCELLED"],
+  PROCESSING: ["READY_FOR_DELIVERY", "CANCELLED"],
+  READY_FOR_DELIVERY: ["OUT_FOR_DELIVERY", "CANCELLED"],
+  OUT_FOR_DELIVERY: ["DELIVERED", "CANCELLED"],
+  DELIVERED: [],
+  CANCELLED: [],
+};
+
+const buildAdminOrderWhere = ({
+  search,
+  status,
+  paymentStatus,
+  dateFrom,
+  dateTo,
+}) => {
+  const where = {};
+
+  if (status) {
+    where.status = status;
+  }
+
+  if (paymentStatus) {
+    where.paymentStatus = paymentStatus;
+  }
+
+  if (search?.trim()) {
+    const term = search.trim();
+
+    where.OR = [
+      {
+        orderNumber: {
+          contains: term,
+          mode: "insensitive",
+        },
+      },
+      {
+        customer: {
+          firstName: {
+            contains: term,
+            mode: "insensitive",
+          },
+        },
+      },
+      {
+        customer: {
+          lastName: {
+            contains: term,
+            mode: "insensitive",
+          },
+        },
+      },
+      {
+        customer: {
+          email: {
+            contains: term,
+            mode: "insensitive",
+          },
+        },
+      },
+    ];
+  }
+
+  if (dateFrom || dateTo) {
+    where.createdAt = {};
+
+    if (dateFrom) {
+      where.createdAt.gte = new Date(`${dateFrom}T00:00:00.000`);
+    }
+
+    if (dateTo) {
+      where.createdAt.lte = new Date(`${dateTo}T23:59:59.999`);
+    }
+  }
+
+  return where;
+};
+
 export const orderService = {
   createOrder: async (customerId, data) => {
     const { addressId, items, scheduledPickupAt, customerNotes } = data;
@@ -252,8 +334,22 @@ export const orderService = {
     });
   },
 
-  getAllOrders: async ({ status, page = 1, limit = 10 }) => {
-    const where = status ? { status } : {};
+  getAllOrders: async ({
+    search,
+    status,
+    paymentStatus,
+    dateFrom,
+    dateTo,
+    page = 1,
+    limit = 10,
+  }) => {
+    const where = buildAdminOrderWhere({
+      search,
+      status,
+      paymentStatus,
+      dateFrom,
+      dateTo,
+    });
 
     const [orders, total] = await prisma.$transaction([
       prisma.laundryOrder.findMany({
@@ -301,6 +397,18 @@ export const orderService = {
         throw new Error("Order not found.");
       }
 
+      if (order.status === newStatus) {
+        throw new Error(`Order is already in ${newStatus} status.`);
+      }
+
+      const allowedNextStatuses = allowedOrderTransitions[order.status] || [];
+
+      if (!allowedNextStatuses.includes(newStatus)) {
+        throw new Error(
+          `Invalid order status transition from ${order.status} to ${newStatus}.`,
+        );
+      }
+
       const updatedOrder = await tx.laundryOrder.update({
         where: {
           id: orderId,
@@ -309,6 +417,22 @@ export const orderService = {
           status: newStatus,
           ...(newStatus === "DELIVERED" ? { deliveredAt: new Date() } : {}),
           ...(newStatus === "CANCELLED" ? { cancelledAt: new Date() } : {}),
+          ...(newStatus === "CANCELLED"
+            ? {
+                fulfillments: {
+                  updateMany: {
+                    where: {
+                      status: {
+                        in: ["SCHEDULED", "ASSIGNED"],
+                      },
+                    },
+                    data: {
+                      status: "CANCELLED",
+                    },
+                  },
+                },
+              }
+            : {}),
           statusHistory: {
             create: {
               previousStatus: order.status,
