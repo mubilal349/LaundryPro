@@ -15,7 +15,6 @@ import {
   Layers3,
   CheckCircle2,
   Circle,
-  History,
   Ban,
 } from "lucide-react";
 
@@ -114,8 +113,6 @@ const FILTER_OPTIONS = [
   { value: "CANCELLED", label: "Cancelled" },
 ];
 
-// Customer-facing tracking stages.
-// PICKUP_SCHEDULED is represented by the Confirmed stage.
 const TRACKING_STAGES = [
   {
     key: "PENDING",
@@ -177,7 +174,6 @@ const formatDate = (value, includeTime = false) => {
   if (!value) return "Not scheduled";
 
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return "Date unavailable";
 
   return new Intl.DateTimeFormat("en-PK", {
@@ -233,7 +229,48 @@ function StatusBadge({ status, payment = false }) {
   );
 }
 
-// Extract actual status history from the backend response.
+/**
+ * Uses the service image first, then its category image.
+ * Falls back to the Package icon if no valid image is available.
+ */
+function OrderServiceImage({ item, className = "" }) {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  const imageUrl =
+    item?.service?.imageUrl?.trim() ||
+    item?.service?.category?.imageUrl?.trim() ||
+    item?.category?.imageUrl?.trim() ||
+    "";
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [imageUrl]);
+
+  if (!imageUrl || imageFailed) {
+    return (
+      <div
+        className={`flex shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400 ${className}`}
+      >
+        <Package size={22} />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800 ${className}`}
+    >
+      <img
+        src={imageUrl}
+        alt={item?.service?.name || "Laundry service"}
+        loading="lazy"
+        onError={() => setImageFailed(true)}
+        className="h-full w-full object-cover"
+      />
+    </div>
+  );
+}
+
 function getStatusHistory(order) {
   return [...(order.statusHistory || [])].sort(
     (a, b) =>
@@ -245,7 +282,6 @@ function getStatusHistory(order) {
 function TrackingTimeline({ order }) {
   const currentStatus = String(order.status || "").toUpperCase();
   const currentIndex = STATUS_STAGE_INDEX[currentStatus];
-
   const history = getStatusHistory(order);
 
   if (currentStatus === "CANCELLED") {
@@ -255,7 +291,6 @@ function TrackingTimeline({ order }) {
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400">
             <Ban size={21} />
           </div>
-
           <div>
             <h3 className="font-bold text-red-800 dark:text-red-300">
               Order Cancelled
@@ -266,24 +301,23 @@ function TrackingTimeline({ order }) {
           </div>
         </div>
 
-        {history.length > 0 && (
-          <div className="mt-4 border-t border-red-200 pt-3 dark:border-red-900/50">
-            {history
-              .filter((entry) => entry.newStatus === "CANCELLED")
-              .map((entry, index) => (
-                <div key={entry.id || index}>
-                  <p className="text-xs font-semibold text-red-800 dark:text-red-300">
-                    Cancelled on {formatDate(entry.createdAt, true)}
-                  </p>
-                  {entry.note && (
-                    <p className="mt-1 text-sm text-red-700 dark:text-red-400">
-                      {entry.note}
-                    </p>
-                  )}
-                </div>
-              ))}
-          </div>
-        )}
+        {history
+          .filter((entry) => entry.newStatus === "CANCELLED")
+          .map((entry, index) => (
+            <div
+              key={entry.id || index}
+              className="mt-4 border-t border-red-200 pt-3 dark:border-red-900/50"
+            >
+              <p className="text-xs font-semibold text-red-800 dark:text-red-300">
+                Cancelled on {formatDate(entry.createdAt, true)}
+              </p>
+              {entry.note && (
+                <p className="mt-1 text-sm text-red-700 dark:text-red-400">
+                  {entry.note}
+                </p>
+              )}
+            </div>
+          ))}
       </section>
     );
   }
@@ -308,7 +342,6 @@ function TrackingTimeline({ order }) {
             Follow your order from placement to delivery.
           </p>
         </div>
-
         <StatusBadge status={order.status} />
       </div>
 
@@ -316,16 +349,11 @@ function TrackingTimeline({ order }) {
         {TRACKING_STAGES.map((stage, index) => {
           const isCompleted =
             currentIndex !== undefined && index < currentIndex;
-
           const isCurrent = currentIndex === index;
-
           const isUpcoming = currentIndex === undefined || index > currentIndex;
-
           const stageHistory = getStageHistory(stage);
           const latestHistory = stageHistory.at(-1);
 
-          // Use the actual creation time for the initial pending stage
-          // if no matching history record is available.
           const eventDate =
             latestHistory?.createdAt ||
             (stage.key === "PENDING" && index === 0 ? order.createdAt : null);
@@ -365,9 +393,7 @@ function TrackingTimeline({ order }) {
               </div>
 
               <div
-                className={`min-w-0 flex-1 ${
-                  index !== TRACKING_STAGES.length - 1 ? "pb-6" : "pb-1"
-                }`}
+                className={`min-w-0 flex-1 ${index !== TRACKING_STAGES.length - 1 ? "pb-6" : "pb-1"}`}
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <h4
@@ -455,7 +481,6 @@ function OrdersSkeleton() {
             </div>
             <div className="h-7 w-24 rounded-full bg-slate-200 dark:bg-slate-700" />
           </div>
-
           <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
             <div className="h-12 rounded-lg bg-slate-100 dark:bg-slate-800" />
             <div className="h-12 rounded-lg bg-slate-100 dark:bg-slate-800" />
@@ -534,14 +559,12 @@ function OrderDetailsModal({ order, onClose }) {
             <p className="text-xs font-semibold uppercase tracking-wider text-teal-600 dark:text-teal-400">
               Order details
             </p>
-
             <h2
               id="order-details-title"
               className="mt-1 break-all text-xl font-extrabold text-slate-900 dark:text-white"
             >
               {order.orderNumber || "Order"}
             </h2>
-
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
               Placed on {formatDate(order.createdAt)}
             </p>
@@ -562,7 +585,6 @@ function OrderDetailsModal({ order, onClose }) {
             <StatusBadge status={order.paymentStatus} payment />
           </div>
 
-          {/* Full customer-facing order tracking timeline */}
           <TrackingTimeline order={order} />
 
           <div>
@@ -578,14 +600,16 @@ function OrderDetailsModal({ order, onClose }) {
                     key={item.id || item.serviceId || index}
                     className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4 last:border-0 dark:border-slate-800"
                   >
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                        {item.service?.name || "Laundry service"}
-                      </p>
-
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        Quantity: {item.quantity ?? 1}
-                      </p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <OrderServiceImage item={item} className="h-12 w-12" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                          {item.service?.name || "Laundry service"}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                          Quantity: {item.quantity ?? 1}
+                        </p>
+                      </div>
                     </div>
 
                     <p className="shrink-0 text-sm font-bold text-slate-900 dark:text-white">
@@ -607,7 +631,6 @@ function OrderDetailsModal({ order, onClose }) {
                 <CalendarDays size={15} />
                 Pickup Schedule
               </div>
-
               <p className="mt-2 text-sm font-bold text-slate-900 dark:text-white">
                 {formatDate(pickup?.scheduledAt, true)}
               </p>
@@ -618,7 +641,6 @@ function OrderDetailsModal({ order, onClose }) {
                 <MapPin size={15} />
                 Pickup Address
               </div>
-
               <p className="mt-2 text-sm font-bold text-slate-900 dark:text-white">
                 {addressText || "Address information unavailable"}
               </p>
@@ -647,17 +669,14 @@ function OrderDetailsModal({ order, onClose }) {
                 <span>Subtotal</span>
                 <span>{formatAmount(order.subtotal)}</span>
               </div>
-
               <div className="flex justify-between gap-3 text-slate-500 dark:text-slate-400">
                 <span>Tax</span>
                 <span>{formatAmount(order.tax)}</span>
               </div>
-
               <div className="flex justify-between gap-3 text-slate-500 dark:text-slate-400">
                 <span>Discount</span>
                 <span>{formatAmount(order.discount)}</span>
               </div>
-
               <div className="mt-3 flex justify-between gap-3 border-t border-slate-200 pt-3 dark:border-slate-700">
                 <span className="font-bold text-slate-900 dark:text-white">
                   Total
@@ -677,6 +696,7 @@ function OrderDetailsModal({ order, onClose }) {
 function OrderCard({ order, onViewDetails }) {
   const pickup = getPickupFulfillment(order);
   const serviceNames = getServiceNames(order);
+  const firstItem = order.items?.[0];
 
   const itemCount = (order.items || []).reduce(
     (total, item) => total + Number(item.quantity || 0),
@@ -687,19 +707,24 @@ function OrderCard({ order, onViewDetails }) {
     <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-200 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-teal-900 sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 items-start gap-3">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400">
-            <Package size={22} />
-          </div>
+          <OrderServiceImage item={firstItem} className="h-12 w-12" />
 
           <div className="min-w-0">
             <h3 className="break-all text-sm font-extrabold text-slate-900 dark:text-white sm:text-base">
               {order.orderNumber || "Order"}
             </h3>
-
             <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <CalendarDays size={13} />
               Placed {formatDate(order.createdAt)}
             </p>
+            {firstItem?.service?.name && (
+              <p className="mt-1 truncate text-xs font-medium text-teal-700 dark:text-teal-400">
+                {firstItem.service.name}
+                {order.items?.length > 1
+                  ? ` + ${order.items.length - 1} more`
+                  : ""}
+              </p>
+            )}
           </div>
         </div>
 
@@ -713,13 +738,11 @@ function OrderCard({ order, onViewDetails }) {
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Services
           </p>
-
           <p className="mt-1 truncate text-sm font-semibold text-slate-800 dark:text-slate-200">
             {serviceNames.length
               ? serviceNames.join(", ")
               : `${order.items?.length || 0} service items`}
           </p>
-
           <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
             {itemCount} total {itemCount === 1 ? "item" : "items"}
           </p>
@@ -729,7 +752,6 @@ function OrderCard({ order, onViewDetails }) {
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Pickup Schedule
           </p>
-
           <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200">
             <Clock3 size={14} className="text-teal-600 dark:text-teal-400" />
             {formatDate(pickup?.scheduledAt)}
@@ -740,11 +762,9 @@ function OrderCard({ order, onViewDetails }) {
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Total Amount
           </p>
-
           <p className="mt-1 text-base font-extrabold text-slate-900 dark:text-white">
             {formatAmount(order.total)}
           </p>
-
           <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
             <CreditCard size={13} />
             Payment: {formatStatus(order.paymentStatus)}
@@ -787,17 +807,16 @@ export default function OrdersPage() {
       setError("");
 
       const response = await orderService.getMyOrders();
-      setOrders(Array.isArray(response) ? response : []);
+      const refreshedOrders = Array.isArray(response) ? response : [];
 
-      // Keep the open details modal synchronized after refreshing.
+      setOrders(refreshedOrders);
+
       if (selectedOrder?.id) {
-        const refreshedOrder = response?.find(
+        const refreshedOrder = refreshedOrders.find(
           (order) => order.id === selectedOrder.id,
         );
 
-        if (refreshedOrder) {
-          setSelectedOrder(refreshedOrder);
-        }
+        if (refreshedOrder) setSelectedOrder(refreshedOrder);
       }
     } catch (requestError) {
       setError(
@@ -830,10 +849,10 @@ export default function OrdersPage() {
           .join(" ")
           .toLowerCase();
 
-        const matchesSearch =
-          !normalizedSearch || searchableText.includes(normalizedSearch);
-
-        return matchesStatus && matchesSearch;
+        return (
+          matchesStatus &&
+          (!normalizedSearch || searchableText.includes(normalizedSearch))
+        );
       })
       .sort(
         (a, b) =>
@@ -869,11 +888,9 @@ export default function OrdersPage() {
               <ShoppingBag size={17} />
               Customer Workspace
             </div>
-
             <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
               My Orders
             </h1>
-
             <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
               View your laundry orders, payment status, and pickup schedules.
             </p>
@@ -941,7 +958,6 @@ export default function OrdersPage() {
                 size={18}
                 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
               />
-
               <input
                 type="search"
                 value={search}
@@ -971,7 +987,6 @@ export default function OrdersPage() {
                 ? "Loading orders..."
                 : `Showing ${filteredOrders.length} of ${orders.length} orders`}
             </p>
-
             {hasFilters && (
               <button
                 type="button"
@@ -991,7 +1006,6 @@ export default function OrdersPage() {
                 size={20}
                 className="mt-0.5 shrink-0 text-red-600 dark:text-red-400"
               />
-
               <div>
                 <h3 className="text-sm font-bold text-red-800 dark:text-red-300">
                   Unable to load your orders
@@ -1001,7 +1015,6 @@ export default function OrdersPage() {
                 </p>
               </div>
             </div>
-
             <button
               type="button"
               onClick={fetchOrders}
