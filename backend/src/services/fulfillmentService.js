@@ -43,38 +43,80 @@ const notifyUser = async (tx, userId, notification) => {
   });
 };
 
-const syncOrderStatus = async (tx, orderId, type, status) => {
-  if (status === "CANCELLED" || status === "FAILED") {
+const syncOrderStatus = async (
+  tx,
+  orderId,
+  type,
+  fulfillmentStatus,
+  changedById = null,
+  notes = null,
+) => {
+  if (["CANCELLED", "FAILED"].includes(fulfillmentStatus)) {
     return;
   }
 
-  if (type === "PICKUP" && status === "COMPLETED") {
-    await tx.laundryOrder.update({
-      where: { id: orderId },
-      data: {
-        status: "PICKED_UP",
-      },
-    });
+  let newOrderStatus = null;
+  let note = notes?.trim() || null;
+
+  if (type === "PICKUP" && fulfillmentStatus === "COMPLETED") {
+    newOrderStatus = "PICKED_UP";
+    note = note || "Customer order picked up successfully.";
   }
 
-  if (type === "DELIVERY" && status === "COMPLETED") {
-    await tx.laundryOrder.update({
-      where: { id: orderId },
-      data: {
-        status: "DELIVERED",
-        deliveredAt: new Date(),
-      },
-    });
+  if (type === "DELIVERY" && fulfillmentStatus === "IN_TRANSIT") {
+    newOrderStatus = "OUT_FOR_DELIVERY";
+    note = note || "Order is out for delivery.";
   }
 
-  if (status === "IN_TRANSIT" && type === "DELIVERY") {
-    await tx.laundryOrder.update({
-      where: { id: orderId },
-      data: {
-        status: "OUT_FOR_DELIVERY",
-      },
-    });
+  if (type === "DELIVERY" && fulfillmentStatus === "COMPLETED") {
+    newOrderStatus = "DELIVERED";
+    note = note || "Order delivered successfully.";
   }
+
+  if (!newOrderStatus) return;
+
+  const order = await tx.laundryOrder.findUnique({
+    where: { id: orderId },
+    select: {
+      id: true,
+      status: true,
+      customerId: true,
+      orderNumber: true,
+    },
+  });
+
+  if (!order || order.status === newOrderStatus) return;
+
+  await tx.laundryOrder.update({
+    where: { id: orderId },
+    data: {
+      status: newOrderStatus,
+      ...(newOrderStatus === "DELIVERED" ? { deliveredAt: new Date() } : {}),
+      statusHistory: {
+        create: {
+          previousStatus: order.status,
+          newStatus: newOrderStatus,
+          changedById,
+          note,
+        },
+      },
+    },
+  });
+
+  await notifyUser(tx, order.customerId, {
+    title: "Order Status Updated",
+    message: `Your order ${order.orderNumber} is now ${newOrderStatus
+      .replaceAll("_", " ")
+      .toLowerCase()}.`,
+    type: "ORDER",
+    link: `/orders/${order.id}`,
+    metadata: {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      previousStatus: order.status,
+      newStatus: newOrderStatus,
+    },
+  });
 };
 
 export const fulfillmentService = {
@@ -387,6 +429,8 @@ export const fulfillmentService = {
         fulfillment.orderId,
         fulfillment.type,
         newStatus,
+        user.id,
+        notes,
       );
 
       const label = getFulfillmentLabel(fulfillment.type);

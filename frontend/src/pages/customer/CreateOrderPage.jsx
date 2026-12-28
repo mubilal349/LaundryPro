@@ -1,284 +1,619 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import {
-  Search,
-  ShoppingBag,
-  WashingMachine,
-  AlertCircle,
-  RefreshCw,
-  Trash2,
-  ArrowLeft,
-  ArrowRight,
-  MapPin,
-  Phone,
-  CalendarDays,
-  Clock,
-  UserRound,
-  Plus,
-  CheckCircle2,
   Package,
-  Receipt,
-  Home,
-  LoaderCircle,
-  ClipboardList,
+  Search,
+  CalendarDays,
+  CreditCard,
+  Clock3,
+  Eye,
   X,
+  RefreshCw,
+  AlertCircle,
+  ShoppingBag,
+  MapPin,
+  Receipt,
+  Layers3,
+  History,
+  CheckCircle2,
+  Circle,
+  Ban,
 } from "lucide-react";
 
 import DashboardLayout from "../../components/dashboard/DashboardLayout";
-import { serviceCatalogService } from "../../services/serviceCatalogService";
-import { customerService } from "../../services/customerService";
 import { orderService } from "../../services/orderService";
 
-import ServiceCard, {
-  formatAmount,
-  formatUnit,
-  getQuantityStep,
-} from "../../components/customer/ServiceCard";
-
-const getTomorrowDateTime = () => {
-  const date = new Date();
-  date.setDate(date.getDate() + 1);
-  date.setHours(10, 0, 0, 0);
-
-  const offset = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+const STATUS_CONFIG = {
+  DRAFT: {
+    label: "Draft",
+    className:
+      "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+  },
+  PENDING: {
+    label: "Pending",
+    className:
+      "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
+  },
+  CONFIRMED: {
+    label: "Confirmed",
+    className:
+      "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+  },
+  PICKUP_SCHEDULED: {
+    label: "Pickup Scheduled",
+    className:
+      "bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400",
+  },
+  PICKED_UP: {
+    label: "Picked Up",
+    className:
+      "bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400",
+  },
+  PROCESSING: {
+    label: "Processing",
+    className:
+      "bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400",
+  },
+  READY_FOR_DELIVERY: {
+    label: "Ready for Delivery",
+    className:
+      "bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400",
+  },
+  OUT_FOR_DELIVERY: {
+    label: "Out for Delivery",
+    className:
+      "bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400",
+  },
+  DELIVERED: {
+    label: "Delivered",
+    className:
+      "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
+  },
+  CANCELLED: {
+    label: "Cancelled",
+    className: "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400",
+  },
 };
 
-const getMinimumDateTime = () => {
-  const date = new Date(Date.now() + 60 * 60 * 1000);
-  const offset = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+const PAYMENT_CONFIG = {
+  PENDING: {
+    label: "Pending",
+    className:
+      "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
+  },
+  PAID: {
+    label: "Paid",
+    className:
+      "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
+  },
+  FAILED: {
+    label: "Failed",
+    className: "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400",
+  },
+  REFUNDED: {
+    label: "Refunded",
+    className:
+      "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+  },
+  PARTIALLY_PAID: {
+    label: "Partially Paid",
+    className:
+      "bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400",
+  },
 };
 
-const initialAddress = {
-  label: "Home",
-  recipientName: "",
-  phone: "",
-  addressLine1: "",
-  addressLine2: "",
-  city: "",
-  state: "",
-  postalCode: "",
+const FILTER_OPTIONS = [
+  { value: "ALL", label: "All Orders" },
+  ...Object.entries(STATUS_CONFIG)
+    .filter(([status]) => status !== "DRAFT")
+    .map(([value, config]) => ({ value, label: config.label })),
+];
+
+const formatStatus = (status) =>
+  String(status || "UNKNOWN")
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+const formatDate = (value, includeTime = false) => {
+  if (!value) return "Not scheduled";
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+
+  return new Intl.DateTimeFormat("en-PK", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    ...(includeTime ? { hour: "numeric", minute: "2-digit" } : {}),
+  }).format(date);
 };
 
-function ServiceSkeleton() {
+const formatAmount = (amount) => {
+  const value = Number(amount);
+  if (!Number.isFinite(value)) return "—";
+
+  return `PKR ${value.toLocaleString("en-PK", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+};
+
+const getStatusConfig = (status) =>
+  STATUS_CONFIG[status] || {
+    label: formatStatus(status),
+    className:
+      "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+  };
+
+const getPaymentConfig = (status) =>
+  PAYMENT_CONFIG[status] || {
+    label: formatStatus(status),
+    className:
+      "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+  };
+
+const getPickupFulfillment = (order) =>
+  order.fulfillments?.find(
+    (fulfillment) => String(fulfillment.type || "").toUpperCase() === "PICKUP",
+  ) || order.fulfillments?.[0];
+
+const getServiceNames = (order) =>
+  (order.items || []).map((item) => item.service?.name).filter(Boolean);
+
+const canCancelOrder = (status) =>
+  ["DRAFT", "PENDING"].includes(String(status || "").toUpperCase());
+
+function StatusBadge({ status, payment = false }) {
+  const config = payment ? getPaymentConfig(status) : getStatusConfig(status);
+
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      {[1, 2, 3, 4, 5, 6].map((item) => (
+    <span
+      className={`inline-flex items-center rounded-full px-3 py-1.5 text-xs font-semibold ${config.className}`}
+    >
+      {config.label}
+    </span>
+  );
+}
+
+function OrdersSkeleton() {
+  return (
+    <div className="space-y-4">
+      {[1, 2, 3].map((item) => (
         <div
           key={item}
           className="animate-pulse rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
         >
-          <div className="aspect-[4/3] rounded-xl bg-slate-200 dark:bg-slate-700" />
-          <div className="mt-5 h-4 w-3/4 rounded bg-slate-200 dark:bg-slate-700" />
-          <div className="mt-3 h-3 w-full rounded bg-slate-100 dark:bg-slate-800" />
-          <div className="mt-2 h-3 w-2/3 rounded bg-slate-100 dark:bg-slate-800" />
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-1 items-center gap-3">
+              <div className="h-12 w-12 rounded-xl bg-slate-200 dark:bg-slate-700" />
+              <div className="flex-1 space-y-2">
+                <div className="h-4 w-36 rounded bg-slate-200 dark:bg-slate-700" />
+                <div className="h-3 w-24 rounded bg-slate-100 dark:bg-slate-800" />
+              </div>
+            </div>
+            <div className="h-7 w-24 rounded-full bg-slate-200 dark:bg-slate-700" />
+          </div>
+          <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
+            <div className="h-12 rounded-lg bg-slate-100 dark:bg-slate-800" />
+            <div className="h-12 rounded-lg bg-slate-100 dark:bg-slate-800" />
+            <div className="hidden h-12 rounded-lg bg-slate-100 dark:bg-slate-800 sm:block" />
+          </div>
         </div>
       ))}
     </div>
   );
 }
 
-function Field({ label, icon: Icon, children, required = false }) {
+function EmptyOrders({ hasFilters, onClear }) {
   return (
-    <label className="block min-w-0">
-      <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-300">
-        {Icon && (
-          <Icon size={15} className="text-teal-600 dark:text-teal-400" />
-        )}
-        {label}
-        {required && <span className="text-red-500">*</span>}
-      </span>
-      {children}
-    </label>
-  );
-}
-
-const inputClass =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-500";
-
-function SectionHeading({ icon: Icon, title, description }) {
-  return (
-    <div className="flex items-start gap-3">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400">
-        <Icon size={19} />
+    <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center dark:border-slate-700 dark:bg-slate-900">
+      <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-teal-50 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400">
+        {hasFilters ? <Search size={28} /> : <ShoppingBag size={28} />}
       </div>
-      <div>
-        <h3 className="font-bold text-slate-900 dark:text-white">{title}</h3>
-        {description && (
-          <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
-            {description}
-          </p>
-        )}
-      </div>
+      <h3 className="mt-5 text-lg font-bold text-slate-900 dark:text-white">
+        {hasFilters ? "No matching orders" : "No orders yet"}
+      </h3>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500 dark:text-slate-400">
+        {hasFilters
+          ? "We couldn't find any orders matching your search or selected status. Try changing your filters."
+          : "Your laundry orders will appear here after you place your first order."}
+      </p>
+      {hasFilters && (
+        <button
+          type="button"
+          onClick={onClear}
+          className="mt-5 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700"
+        >
+          Clear filters
+        </button>
+      )}
     </div>
   );
 }
 
-function OrderSummary({ items, subtotal }) {
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex items-center gap-2">
-        <Receipt size={19} className="text-teal-600 dark:text-teal-400" />
-        <h3 className="font-bold text-slate-900 dark:text-white">
-          Order Summary
-        </h3>
-      </div>
+function TrackingTimeline({ order }) {
+  const history = [...(order.statusHistory || [])].sort(
+    (a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0),
+  );
 
-      <div className="mt-4 space-y-3">
-        {items.map((item) => (
-          <div
-            key={item.id}
-            className="flex items-start justify-between gap-3 text-sm"
+  return (
+    <section>
+      <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+        <History size={17} className="text-teal-600 dark:text-teal-400" />
+        Order Tracking
+      </h3>
+
+      {history.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-200 p-5 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+          Tracking updates will appear here when your order status changes.
+        </div>
+      ) : (
+        <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700 sm:p-5">
+          <div className="relative space-y-0">
+            {history.map((entry, index) => {
+              const isLast = index === history.length - 1;
+
+              return (
+                <div
+                  key={
+                    entry.id || `${entry.newStatus}-${entry.createdAt}-${index}`
+                  }
+                  className="relative flex gap-3 pb-6 last:pb-0"
+                >
+                  {!isLast && (
+                    <span className="absolute left-[11px] top-6 h-[calc(100%-8px)] w-px bg-slate-200 dark:bg-slate-700" />
+                  )}
+                  <span className="relative z-[1] flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-50 text-teal-700 dark:bg-teal-900/40 dark:text-teal-400">
+                    {isLast ? <CheckCircle2 size={17} /> : <Circle size={15} />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-slate-900 dark:text-white">
+                        {getStatusConfig(entry.newStatus).label}
+                      </p>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {formatDate(entry.createdAt, true)}
+                      </span>
+                    </div>
+                    {entry.previousStatus && (
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        Previous status:{" "}
+                        {getStatusConfig(entry.previousStatus).label}
+                      </p>
+                    )}
+                    {entry.note && (
+                      <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
+                        {entry.note}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function OrderDetailsModal({
+  order,
+  onClose,
+  onCancel,
+  cancelling,
+  actionMessage,
+}) {
+  if (!order) return null;
+
+  const pickup = getPickupFulfillment(order);
+  const address = pickup?.address;
+
+  const addressText = address
+    ? [
+        address.addressLine1,
+        address.addressLine2,
+        address.street,
+        address.city,
+        address.state,
+        address.postalCode,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : "";
+
+  return (
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !cancelling) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="order-details-title"
+        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+      >
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wider text-teal-600 dark:text-teal-400">
+              Order details
+            </p>
+            <h2
+              id="order-details-title"
+              className="mt-1 break-all text-xl font-extrabold text-slate-900 dark:text-white"
+            >
+              {order.orderNumber || "Order"}
+            </h2>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              Placed on {formatDate(order.createdAt)}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={cancelling}
+            aria-label="Close order details"
+            className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
           >
-            <div className="min-w-0">
-              <p className="font-semibold text-slate-800 dark:text-slate-200">
-                {item.name}
-              </p>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {item.quantity} × {formatAmount(item.pricePerUnit)}{" "}
-                {formatUnit(item.unit)}
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className="space-y-6 p-5 sm:p-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={order.status} />
+            <StatusBadge status={order.paymentStatus} payment />
+          </div>
+
+          {actionMessage && (
+            <div
+              className={`rounded-xl border p-3 text-sm ${
+                actionMessage.type === "success"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-400"
+                  : "border-red-200 bg-red-50 text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400"
+              }`}
+            >
+              {actionMessage.text}
+            </div>
+          )}
+
+          <TrackingTimeline order={order} />
+
+          <div>
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+              <Layers3 size={17} className="text-teal-600 dark:text-teal-400" />
+              Ordered Services
+            </h3>
+            <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
+              {order.items?.length ? (
+                order.items.map((item, index) => (
+                  <div
+                    key={item.id || item.serviceId || index}
+                    className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4 last:border-0 dark:border-slate-800"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                        {item.service?.name || "Laundry service"}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        Quantity: {item.quantity ?? 1}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-sm font-bold text-slate-900 dark:text-white">
+                      {formatAmount(item.totalPrice)}
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <p className="p-4 text-sm text-slate-500 dark:text-slate-400">
+                  No item information is available.
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <CalendarDays size={15} />
+                Pickup Schedule
+              </div>
+              <p className="mt-2 text-sm font-bold text-slate-900 dark:text-white">
+                {formatDate(pickup?.scheduledAt, true)}
               </p>
             </div>
-            <span className="shrink-0 font-bold text-slate-900 dark:text-white">
-              {formatAmount(item.quantity * Number(item.pricePerUnit || 0))}
-            </span>
+            <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <MapPin size={15} />
+                Pickup Address
+              </div>
+              <p className="mt-2 text-sm font-bold text-slate-900 dark:text-white">
+                {addressText || "Address information unavailable"}
+              </p>
+            </div>
           </div>
-        ))}
-      </div>
 
-      <div className="mt-5 space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
-        <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-          <span>Subtotal</span>
-          <span>{formatAmount(subtotal)}</span>
-        </div>
-        <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-          <span>Tax</span>
-          <span>{formatAmount(0)}</span>
-        </div>
-        <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-          <span>Discount</span>
-          <span>{formatAmount(0)}</span>
-        </div>
-        <div className="flex items-center justify-between border-t border-slate-200 pt-3 dark:border-slate-700">
-          <span className="font-bold text-slate-900 dark:text-white">
-            Estimated Total
-          </span>
-          <span className="text-xl font-extrabold text-teal-700 dark:text-teal-400">
-            {formatAmount(subtotal)}
-          </span>
-        </div>
-      </div>
+          {order.customerNotes && (
+            <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                Your Order Notes
+              </p>
+              <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300">
+                {order.customerNotes}
+              </p>
+            </div>
+          )}
 
-      <p className="mt-4 text-xs leading-5 text-slate-500 dark:text-slate-400">
-        Final pricing is calculated and confirmed by the server when your order
-        is placed.
-      </p>
+          <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+              <Receipt size={17} className="text-teal-600 dark:text-teal-400" />
+              Order Summary
+            </h3>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between gap-3 text-slate-500 dark:text-slate-400">
+                <span>Subtotal</span>
+                <span>{formatAmount(order.subtotal)}</span>
+              </div>
+              <div className="flex justify-between gap-3 text-slate-500 dark:text-slate-400">
+                <span>Tax</span>
+                <span>{formatAmount(order.tax)}</span>
+              </div>
+              <div className="flex justify-between gap-3 text-slate-500 dark:text-slate-400">
+                <span>Discount</span>
+                <span>{formatAmount(order.discount)}</span>
+              </div>
+              <div className="mt-3 flex justify-between gap-3 border-t border-slate-200 pt-3 dark:border-slate-700">
+                <span className="font-bold text-slate-900 dark:text-white">
+                  Total
+                </span>
+                <span className="font-extrabold text-teal-700 dark:text-teal-400">
+                  {formatAmount(order.total)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {canCancelOrder(order.status) && (
+            <div className="border-t border-slate-200 pt-5 dark:border-slate-700">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    Need to cancel this order?
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    Cancellation is available before the order is confirmed.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  disabled={cancelling}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/30"
+                >
+                  {cancelling ? (
+                    <RefreshCw size={16} className="animate-spin" />
+                  ) : (
+                    <Ban size={16} />
+                  )}
+                  {cancelling ? "Cancelling..." : "Cancel Order"}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }
 
-function SuccessScreen({ order, onViewOrders, onCreateAnother }) {
+function OrderCard({ order, onViewDetails }) {
+  const pickup = getPickupFulfillment(order);
+  const serviceNames = getServiceNames(order);
+  const itemCount = (order.items || []).reduce(
+    (total, item) => total + Number(item.quantity || 0),
+    0,
+  );
+
   return (
-    <div className="mx-auto max-w-2xl rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-10">
-      <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400">
-        <CheckCircle2 size={42} />
-      </div>
-
-      <p className="mt-6 text-sm font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-        Order successfully placed
-      </p>
-
-      <h1 className="mt-2 text-3xl font-extrabold text-slate-900 dark:text-white">
-        Thank you!
-      </h1>
-
-      <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-slate-500 dark:text-slate-400">
-        Your laundry order has been saved. You can now follow its status and
-        pickup schedule from your orders dashboard.
-      </p>
-
-      <div className="mt-7 rounded-2xl border border-teal-200 bg-teal-50 p-5 dark:border-teal-900/60 dark:bg-teal-950/20">
-        <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
-          Your Order Number
-        </p>
-        <p className="mt-2 break-all text-xl font-extrabold text-slate-900 dark:text-white">
-          {order.orderNumber || order.id}
-        </p>
-        <div className="mt-4 flex items-center justify-center gap-2 text-sm font-semibold text-amber-700 dark:text-amber-400">
-          <Clock size={16} />
-          {String(order.status || "PENDING").replaceAll("_", " ")}
+    <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-200 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-teal-900 sm:p-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400">
+            <Package size={22} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="break-all text-sm font-extrabold text-slate-900 dark:text-white sm:text-base">
+              {order.orderNumber || "Order"}
+            </h3>
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <CalendarDays size={13} />
+              Placed {formatDate(order.createdAt)}
+            </p>
+          </div>
         </div>
-        <p className="mt-3 text-2xl font-extrabold text-teal-700 dark:text-teal-400">
-          {formatAmount(order.total)}
-        </p>
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+          <StatusBadge status={order.status} />
+        </div>
       </div>
 
-      <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-        <button
-          type="button"
-          onClick={onViewOrders}
-          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-3 font-bold text-white transition hover:bg-teal-700"
-        >
-          <Package size={18} />
-          View My Orders
-        </button>
+      <div className="mt-5 grid grid-cols-1 gap-4 border-y border-slate-100 py-4 dark:border-slate-800 sm:grid-cols-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Services
+          </p>
+          <p className="mt-1 truncate text-sm font-semibold text-slate-800 dark:text-slate-200">
+            {serviceNames.length
+              ? serviceNames.join(", ")
+              : `${order.items?.length || 0} service items`}
+          </p>
+          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+            {itemCount} total {itemCount === 1 ? "item" : "items"}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Pickup Schedule
+          </p>
+          <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200">
+            <Clock3 size={14} className="text-teal-600 dark:text-teal-400" />
+            {formatDate(pickup?.scheduledAt)}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Total Amount
+          </p>
+          <p className="mt-1 text-base font-extrabold text-slate-900 dark:text-white">
+            {formatAmount(order.total)}
+          </p>
+          <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <CreditCard size={13} />
+            Payment: {formatStatus(order.paymentStatus)}
+          </div>
+        </div>
+      </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            Payment status
+          </span>
+          <StatusBadge status={order.paymentStatus} payment />
+        </div>
         <button
           type="button"
-          onClick={onCreateAnother}
-          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 px-5 py-3 font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          onClick={() => onViewDetails(order)}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"
         >
-          <Plus size={18} />
-          Create Another Order
+          <Eye size={16} />
+          View Details
         </button>
       </div>
-    </div>
+    </article>
   );
 }
 
-export default function CreateOrderPage() {
-  const navigate = useNavigate();
-
-  const [categories, setCategories] = useState([]);
-  const [services, setServices] = useState([]);
-  const [selectedItems, setSelectedItems] = useState({});
-  const [selectedCategory, setSelectedCategory] = useState("ALL");
-  const [search, setSearch] = useState("");
-
+export default function OrdersPage() {
+  const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [actionMessage, setActionMessage] = useState(null);
 
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [addressLoading, setAddressLoading] = useState(false);
-  const [addresses, setAddresses] = useState([]);
-  const [selectedAddressId, setSelectedAddressId] = useState("");
-  const [useNewAddress, setUseNewAddress] = useState(false);
-  const [newAddress, setNewAddress] = useState(initialAddress);
-
-  const [pickupDateTime, setPickupDateTime] = useState(getTomorrowDateTime);
-  const [customerNotes, setCustomerNotes] = useState("");
-
-  const [submitting, setSubmitting] = useState(false);
-  const [checkoutError, setCheckoutError] = useState("");
-  const [createdOrder, setCreatedOrder] = useState(null);
-
-  const fetchCatalog = async () => {
+  const fetchOrders = async () => {
     try {
       setLoading(true);
       setError("");
-
-      const [categoryData, serviceData] = await Promise.all([
-        serviceCatalogService.getCategories(),
-        serviceCatalogService.getServices(),
-      ]);
-
-      setCategories(Array.isArray(categoryData) ? categoryData : []);
-      setServices(Array.isArray(serviceData) ? serviceData : []);
+      const response = await orderService.getMyOrders();
+      setOrders(Array.isArray(response) ? response : []);
     } catch (requestError) {
       setError(
-        requestError.message ||
-          "Unable to load laundry services. Please try again.",
+        requestError.message || "Unable to load your orders. Please try again.",
       );
     } finally {
       setLoading(false);
@@ -286,947 +621,276 @@ export default function CreateOrderPage() {
   };
 
   useEffect(() => {
-    fetchCatalog();
+    fetchOrders();
   }, []);
 
-  const filteredServices = useMemo(() => {
+  const filteredOrders = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
 
-    return services.filter((service) => {
-      const matchesCategory =
-        selectedCategory === "ALL" || service.categoryId === selectedCategory;
+    return [...orders]
+      .filter((order) => {
+        const matchesStatus =
+          statusFilter === "ALL" || order.status === statusFilter;
+        const searchableText = [
+          order.orderNumber,
+          ...(order.items || []).map((item) => item.service?.name),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
 
-      const matchesSearch =
-        !normalizedSearch ||
-        `${service.name} ${service.description || ""} ${
-          service.category?.name || ""
-        }`
-          .toLowerCase()
-          .includes(normalizedSearch);
-
-      return matchesCategory && matchesSearch;
-    });
-  }, [services, selectedCategory, search]);
-
-  const selectedServices = useMemo(
-    () => Object.values(selectedItems),
-    [selectedItems],
-  );
-
-  const subtotal = selectedServices.reduce(
-    (total, item) => total + item.quantity * Number(item.pricePerUnit || 0),
-    0,
-  );
-
-  const totalQuantity = selectedServices.reduce(
-    (total, item) => total + item.quantity,
-    0,
-  );
-
-  const addService = (service) => {
-    setSelectedItems((current) => ({
-      ...current,
-      [service.id]: {
-        ...service,
-        quantity: 1,
-      },
-    }));
-  };
-
-  const removeService = (serviceId) => {
-    setSelectedItems((current) => {
-      const updated = { ...current };
-      delete updated[serviceId];
-      return updated;
-    });
-  };
-
-  const updateQuantity = (service, value) => {
-    if (value === "") return;
-
-    const quantity = Number(value);
-    const step = getQuantityStep(service.unit);
-
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      removeService(service.id);
-      return;
-    }
-
-    const adjustedQuantity = Math.max(step, Math.round(quantity / step) * step);
-
-    setSelectedItems((current) => ({
-      ...current,
-      [service.id]: {
-        ...service,
-        quantity: adjustedQuantity,
-      },
-    }));
-  };
-
-  const clearSelection = () => {
-    setSelectedItems({});
-  };
-
-  const openCheckout = async () => {
-    if (!selectedServices.length) {
-      setCheckoutError("Please select at least one service.");
-      return;
-    }
-
-    setCheckoutError("");
-    setCheckoutOpen(true);
-    setAddressLoading(true);
-
-    try {
-      const result = await customerService.getMyAddresses();
-      const savedAddresses = Array.isArray(result) ? result : [];
-
-      setAddresses(savedAddresses);
-
-      const defaultAddress =
-        savedAddresses.find((address) => address.isDefault) ||
-        savedAddresses[0];
-
-      if (defaultAddress) {
-        setSelectedAddressId(defaultAddress.id);
-        setUseNewAddress(false);
-        setNewAddress(initialAddress);
-      } else {
-        setSelectedAddressId("");
-        setUseNewAddress(true);
-      }
-    } catch (requestError) {
-      setCheckoutError(
-        requestError.message ||
-          "Unable to load your saved addresses. Please try again.",
+        return (
+          matchesStatus &&
+          (!normalizedSearch || searchableText.includes(normalizedSearch))
+        );
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt || 0).getTime() -
+          new Date(a.createdAt || 0).getTime(),
       );
-      setUseNewAddress(true);
-    } finally {
-      setAddressLoading(false);
-    }
+  }, [orders, search, statusFilter]);
 
-    document
-      .getElementById("checkout-section")
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const activeOrders = orders.filter(
+    (order) =>
+      !["DELIVERED", "CANCELLED"].includes(
+        String(order.status || "").toUpperCase(),
+      ),
+  ).length;
+
+  const completedOrders = orders.filter(
+    (order) => order.status === "DELIVERED",
+  ).length;
+  const hasFilters = Boolean(search.trim()) || statusFilter !== "ALL";
+
+  const clearFilters = () => {
+    setSearch("");
+    setStatusFilter("ALL");
   };
 
-  const updateNewAddress = (field, value) => {
-    setNewAddress((current) => ({
-      ...current,
-      [field]: value,
-    }));
-  };
-
-  const validateCheckout = () => {
-    if (!pickupDateTime) {
-      return "Please select a pickup date and time.";
-    }
-
-    if (new Date(pickupDateTime).getTime() <= Date.now()) {
-      return "Pickup date and time must be in the future.";
-    }
-
-    if (useNewAddress) {
-      const requiredFields = [
-        ["recipientName", "recipient name"],
-        ["phone", "contact number"],
-        ["addressLine1", "street address"],
-        ["city", "city"],
-      ];
-
-      for (const [field, label] of requiredFields) {
-        if (!String(newAddress[field] || "").trim()) {
-          return `Please enter your ${label}.`;
-        }
-      }
-    } else if (!selectedAddressId) {
-      return "Please select a pickup address or add a new one.";
-    }
-
-    if (!selectedServices.length) {
-      return "Your order has no selected services.";
-    }
-
-    return "";
-  };
-
-  const handlePlaceOrder = async (event) => {
-    event.preventDefault();
-    setCheckoutError("");
-
-    const validationError = validateCheckout();
-
-    if (validationError) {
-      setCheckoutError(validationError);
+  const handleCancelOrder = async () => {
+    if (!selectedOrder || !canCancelOrder(selectedOrder.status) || cancelling)
       return;
-    }
+
+    const confirmed = window.confirm(
+      `Are you sure you want to cancel order ${selectedOrder.orderNumber || ""}? This action cannot be undone.`,
+    );
+
+    if (!confirmed) return;
 
     try {
-      setSubmitting(true);
+      setCancelling(true);
+      setActionMessage(null);
 
-      let addressId = selectedAddressId;
+      const updatedOrder = await orderService.cancelOrder(selectedOrder.id);
 
-      if (useNewAddress) {
-        const savedAddress = await customerService.createAddress({
-          label: newAddress.label.trim(),
-          recipientName: newAddress.recipientName.trim(),
-          phone: newAddress.phone.trim(),
-          addressLine1: newAddress.addressLine1.trim(),
-          addressLine2: newAddress.addressLine2.trim() || null,
-          city: newAddress.city.trim(),
-          state: newAddress.state.trim() || null,
-          postalCode: newAddress.postalCode.trim() || null,
-          instructions: customerNotes.trim() || null,
-          isDefault: addresses.length === 0,
-        });
-
-        if (!savedAddress?.id) {
-          throw new Error("Your address could not be saved. Please try again.");
-        }
-
-        addressId = savedAddress.id;
-      }
-
-      const orderPayload = {
-        addressId,
-        items: selectedServices.map((item) => ({
-          serviceId: item.id,
-          quantity: item.quantity,
-        })),
-        scheduledPickupAt: new Date(pickupDateTime).toISOString(),
-        customerNotes: customerNotes.trim() || undefined,
-      };
-
-      const order = await orderService.createOrder(orderPayload);
-
-      if (!order) {
+      if (!updatedOrder) {
         throw new Error(
-          "The server did not return the saved order. Please check My Orders before trying again.",
+          "The order cancellation response was empty. Please refresh and check the order status.",
         );
       }
 
-      setCreatedOrder(order);
-      setSelectedItems({});
-      setCheckoutOpen(false);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (requestError) {
-      setCheckoutError(
-        requestError.message || "Unable to place your order. Please try again.",
+      setOrders((currentOrders) =>
+        currentOrders.map((order) =>
+          order.id === updatedOrder.id ? updatedOrder : order,
+        ),
       );
+      setSelectedOrder(updatedOrder);
+      setActionMessage({
+        type: "success",
+        text: "Your order has been cancelled successfully.",
+      });
+    } catch (requestError) {
+      setActionMessage({
+        type: "error",
+        text:
+          requestError.message ||
+          "Unable to cancel this order. Please try again.",
+      });
     } finally {
-      setSubmitting(false);
+      setCancelling(false);
     }
   };
-
-  const resetForAnotherOrder = () => {
-    setCreatedOrder(null);
-    setCheckoutOpen(false);
-    setCheckoutError("");
-    setPickupDateTime(getTomorrowDateTime());
-    setCustomerNotes("");
-    setSelectedItems({});
-    setNewAddress(initialAddress);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  if (createdOrder) {
-    return (
-      <DashboardLayout>
-        <div className="space-y-7">
-          <SuccessScreen
-            order={createdOrder}
-            onViewOrders={() => navigate("/orders")}
-            onCreateAnother={resetForAnotherOrder}
-          />
-        </div>
-      </DashboardLayout>
-    );
-  }
 
   return (
     <DashboardLayout>
       <div className="space-y-7">
-        <section>
-          <div className="flex items-center gap-2 text-sm font-semibold text-teal-700 dark:text-teal-400">
-            <ShoppingBag size={17} />
-            Customer Workspace
+        <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-semibold text-teal-700 dark:text-teal-400">
+              <ShoppingBag size={17} />
+              Customer Workspace
+            </div>
+            <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+              My Orders
+            </h1>
+            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+              View your laundry orders, track progress, payment status, and
+              pickup schedules.
+            </p>
           </div>
-
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-            Create New Order
-          </h1>
-
-          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-            Choose your laundry services, adjust quantities, and schedule your
-            pickup.
-          </p>
+          <button
+            type="button"
+            onClick={fetchOrders}
+            disabled={loading}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-teal-300 hover:text-teal-700 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-teal-700 dark:hover:text-teal-400"
+          >
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+            Refresh
+          </button>
         </section>
 
-        <section className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Available Services
-            </p>
-            <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
-              {loading ? "—" : services.length}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Selected Services
-            </p>
-            <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
-              {selectedServices.length}
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                Total Orders
+              </p>
+              <Package className="text-teal-600 dark:text-teal-400" size={20} />
+            </div>
+            <p className="mt-3 text-3xl font-extrabold text-slate-900 dark:text-white">
+              {loading ? "—" : orders.length}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Estimated Subtotal
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                Active Orders
+              </p>
+              <Clock3
+                className="text-amber-600 dark:text-amber-400"
+                size={20}
+              />
+            </div>
+            <p className="mt-3 text-3xl font-extrabold text-slate-900 dark:text-white">
+              {loading ? "—" : activeOrders}
             </p>
-            <p className="mt-2 text-2xl font-extrabold text-teal-700 dark:text-teal-400">
-              {formatAmount(subtotal)}
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                Completed Orders
+              </p>
+              <ShoppingBag
+                className="text-emerald-600 dark:text-emerald-400"
+                size={20}
+              />
+            </div>
+            <p className="mt-3 text-3xl font-extrabold text-slate-900 dark:text-white">
+              {loading ? "—" : completedOrders}
             </p>
           </div>
         </section>
 
-        {!checkoutOpen && (
-          <>
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5">
-              <div className="flex flex-col gap-4 lg:flex-row">
-                <div className="relative min-w-0 flex-1">
-                  <Search
-                    size={18}
-                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                  />
-                  <input
-                    type="search"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Search laundry services..."
-                    className={`${inputClass} pl-11`}
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  onClick={fetchCatalog}
-                  disabled={loading}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-teal-300 hover:text-teal-700 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:border-teal-700 dark:hover:text-teal-400"
-                >
-                  <RefreshCw
-                    size={16}
-                    className={loading ? "animate-spin" : ""}
-                  />
-                  Refresh
-                </button>
-              </div>
-
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedCategory("ALL")}
-                  className={`rounded-full px-4 py-2 text-xs font-semibold transition ${
-                    selectedCategory === "ALL"
-                      ? "bg-teal-600 text-white"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                  }`}
-                >
-                  All Services
-                </button>
-
-                {categories.map((category) => (
-                  <button
-                    type="button"
-                    key={category.id}
-                    onClick={() => setSelectedCategory(category.id)}
-                    className={`rounded-full px-4 py-2 text-xs font-semibold transition ${
-                      selectedCategory === category.id
-                        ? "bg-teal-600 text-white"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                    }`}
-                  >
-                    {category.name}
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            {error && (
-              <div className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 p-5 dark:border-red-900/50 dark:bg-red-950/30 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start gap-3">
-                  <AlertCircle className="mt-0.5 shrink-0 text-red-600 dark:text-red-400" />
-                  <div>
-                    <p className="text-sm font-bold text-red-800 dark:text-red-300">
-                      Unable to load services
-                    </p>
-                    <p className="mt-1 text-sm text-red-700 dark:text-red-400">
-                      {error}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={fetchCatalog}
-                  className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
-                >
-                  Try again
-                </button>
-              </div>
-            )}
-
-            {loading ? (
-              <ServiceSkeleton />
-            ) : error ? null : filteredServices.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center dark:border-slate-700 dark:bg-slate-900">
-                <WashingMachine size={34} className="mx-auto text-slate-400" />
-                <h3 className="mt-4 text-lg font-bold text-slate-900 dark:text-white">
-                  No services found
-                </h3>
-                <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-                  Try another search or choose a different category.
-                </p>
-              </div>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {filteredServices.map((service) => (
-                  <ServiceCard
-                    key={service.id}
-                    service={service}
-                    selected={selectedItems[service.id]}
-                    onAdd={addService}
-                    onRemove={removeService}
-                    onQuantityChange={updateQuantity}
-                  />
-                ))}
-              </div>
-            )}
-
-            <section
-              id="order-selection"
-              className="rounded-2xl border border-teal-200 bg-teal-50 p-5 dark:border-teal-900/60 dark:bg-teal-950/20 sm:p-6"
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5">
+          <div className="flex flex-col gap-3 md:flex-row">
+            <div className="relative min-w-0 flex-1">
+              <Search
+                size={18}
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search by order number or service..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-500"
+              />
+            </div>
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              aria-label="Filter orders by status"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 md:w-56"
             >
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <ShoppingBag
-                      size={19}
-                      className="text-teal-700 dark:text-teal-400"
-                    />
-                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                      Your Selection
-                    </h2>
-                  </div>
-                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                    {selectedServices.length
-                      ? `${selectedServices.length} service(s) selected · ${totalQuantity} total quantity`
-                      : "Add at least one service to begin your order."}
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-between gap-4 sm:justify-end">
-                  <p className="text-xl font-extrabold text-teal-800 dark:text-teal-400">
-                    {formatAmount(subtotal)}
-                  </p>
-
-                  {selectedServices.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={clearSelection}
-                      className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-950/40"
-                    >
-                      <Trash2 size={14} />
-                      Clear
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {selectedServices.length > 0 && (
-                <div className="mt-4 space-y-3 border-t border-teal-200 pt-4 dark:border-teal-900/60">
-                  {selectedServices.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex flex-wrap items-center justify-between gap-2 text-sm"
-                    >
-                      <div>
-                        <p className="font-semibold text-slate-800 dark:text-slate-200">
-                          {item.name}
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                          {item.quantity} × {formatAmount(item.pricePerUnit)}{" "}
-                          {formatUnit(item.unit)}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <span className="font-bold text-slate-900 dark:text-white">
-                          {formatAmount(
-                            item.quantity * Number(item.pricePerUnit || 0),
-                          )}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => removeService(item.id)}
-                          aria-label={`Remove ${item.name}`}
-                          className="rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-
-                  <div className="flex items-center justify-between border-t border-teal-200 pt-3 dark:border-teal-900/60">
-                    <span className="font-bold text-slate-800 dark:text-slate-200">
-                      Estimated Subtotal
-                    </span>
-                    <span className="text-lg font-extrabold text-teal-800 dark:text-teal-400">
-                      {formatAmount(subtotal)}
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={openCheckout}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-teal-700 active:scale-[0.99]"
-                  >
-                    Continue to Checkout
-                    <ArrowRight size={18} />
-                  </button>
-                </div>
-              )}
-            </section>
-          </>
-        )}
-
-        {checkoutOpen && (
-          <section id="checkout-section" className="scroll-mt-6 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-teal-700 dark:text-teal-400">
-                  Checkout
-                </p>
-                <h2 className="mt-1 text-2xl font-extrabold text-slate-900 dark:text-white">
-                  Complete Your Order
-                </h2>
-                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                  Enter your pickup details and review your order before placing
-                  it.
-                </p>
-              </div>
-
+              {FILTER_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {loading
+                ? "Loading orders..."
+                : `Showing ${filteredOrders.length} of ${orders.length} orders`}
+            </p>
+            {hasFilters && (
               <button
                 type="button"
-                onClick={() => {
-                  setCheckoutOpen(false);
-                  setCheckoutError("");
-                }}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                onClick={clearFilters}
+                className="text-xs font-semibold text-teal-700 hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300"
               >
-                <ArrowLeft size={16} />
-                Back to Services
+                Clear filters
               </button>
-            </div>
+            )}
+          </div>
+        </section>
 
-            {checkoutError && (
-              <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900/50 dark:bg-red-950/30">
-                <AlertCircle
-                  size={19}
-                  className="mt-0.5 shrink-0 text-red-600 dark:text-red-400"
-                />
-                <p className="text-sm text-red-700 dark:text-red-400">
-                  {checkoutError}
+        {error && (
+          <div className="flex flex-col gap-4 rounded-2xl border border-red-200 bg-red-50 p-5 dark:border-red-900/50 dark:bg-red-950/30 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <AlertCircle
+                size={20}
+                className="mt-0.5 shrink-0 text-red-600 dark:text-red-400"
+              />
+              <div>
+                <h3 className="text-sm font-bold text-red-800 dark:text-red-300">
+                  Unable to load your orders
+                </h3>
+                <p className="mt-1 text-sm text-red-700 dark:text-red-400">
+                  {error}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setCheckoutError("")}
-                  aria-label="Dismiss error"
-                  className="ml-auto text-red-500"
-                >
-                  <X size={17} />
-                </button>
               </div>
-            )}
+            </div>
+            <button
+              type="button"
+              onClick={fetchOrders}
+              disabled={loading}
+              className="shrink-0 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"
+            >
+              Try again
+            </button>
+          </div>
+        )}
 
-            {addressLoading ? (
-              <div className="flex items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-12 text-sm font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-                <LoaderCircle size={20} className="animate-spin" />
-                Loading your saved addresses...
-              </div>
-            ) : (
-              <form onSubmit={handlePlaceOrder}>
-                <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-                  <div className="space-y-6">
-                    <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:p-6">
-                      <SectionHeading
-                        icon={MapPin}
-                        title="Pickup Address"
-                        description="Where should our team collect your laundry?"
-                      />
-
-                      {addresses.length > 0 && (
-                        <div className="mt-5 space-y-3">
-                          {addresses.map((address) => (
-                            <button
-                              type="button"
-                              key={address.id}
-                              onClick={() => {
-                                setSelectedAddressId(address.id);
-                                setUseNewAddress(false);
-                                setCheckoutError("");
-                              }}
-                              className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left transition ${
-                                !useNewAddress &&
-                                selectedAddressId === address.id
-                                  ? "border-teal-500 bg-teal-50 ring-2 ring-teal-500/10 dark:bg-teal-950/20"
-                                  : "border-slate-200 hover:border-teal-300 dark:border-slate-700 dark:hover:border-teal-700"
-                              }`}
-                            >
-                              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                                <Home size={18} />
-                              </span>
-
-                              <span className="min-w-0 flex-1">
-                                <span className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-                                  {address.label || "Saved Address"}
-                                  {address.isDefault && (
-                                    <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-700 dark:bg-teal-900/50 dark:text-teal-300">
-                                      DEFAULT
-                                    </span>
-                                  )}
-                                </span>
-                                <span className="mt-1 block text-sm text-slate-600 dark:text-slate-300">
-                                  {address.recipientName}
-                                </span>
-                                <span className="mt-1 block break-words text-xs leading-5 text-slate-500 dark:text-slate-400">
-                                  {[
-                                    address.addressLine1,
-                                    address.addressLine2,
-                                    address.city,
-                                    address.state,
-                                    address.postalCode,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(", ")}
-                                </span>
-                                <span className="mt-2 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                                  <Phone size={12} className="mr-1 inline" />
-                                  {address.phone}
-                                </span>
-                              </span>
-
-                              <span
-                                className={`mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
-                                  !useNewAddress &&
-                                  selectedAddressId === address.id
-                                    ? "border-teal-600 bg-teal-600 text-white"
-                                    : "border-slate-300 dark:border-slate-600"
-                                }`}
-                              >
-                                {!useNewAddress &&
-                                  selectedAddressId === address.id && (
-                                    <CheckCircle2 size={14} />
-                                  )}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUseNewAddress(true);
-                          setSelectedAddressId("");
-                          setCheckoutError("");
-                        }}
-                        className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-3 text-sm font-semibold transition ${
-                          useNewAddress
-                            ? "border-teal-500 bg-teal-50 text-teal-700 dark:bg-teal-950/20 dark:text-teal-400"
-                            : "border-slate-300 text-slate-600 hover:border-teal-400 hover:text-teal-700 dark:border-slate-700 dark:text-slate-300 dark:hover:text-teal-400"
-                        }`}
-                      >
-                        <Plus size={17} />
-                        Add a New Pickup Address
-                      </button>
-
-                      {useNewAddress && (
-                        <div className="mt-5 space-y-4 border-t border-slate-100 pt-5 dark:border-slate-800">
-                          <div>
-                            <h4 className="font-bold text-slate-900 dark:text-white">
-                              New Address Details
-                            </h4>
-                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                              This address will be saved to your account.
-                            </p>
-                          </div>
-
-                          <div className="grid gap-4 sm:grid-cols-2">
-                            <Field label="Address Label" icon={Home} required>
-                              <select
-                                required
-                                value={newAddress.label}
-                                onChange={(event) =>
-                                  updateNewAddress("label", event.target.value)
-                                }
-                                className={inputClass}
-                              >
-                                <option value="Home">Home</option>
-                                <option value="Office">Office</option>
-                                <option value="Other">Other</option>
-                              </select>
-                            </Field>
-
-                            <Field
-                              label="Recipient Name"
-                              icon={UserRound}
-                              required
-                            >
-                              <input
-                                required
-                                maxLength={255}
-                                value={newAddress.recipientName}
-                                onChange={(event) =>
-                                  updateNewAddress(
-                                    "recipientName",
-                                    event.target.value,
-                                  )
-                                }
-                                placeholder="Full name"
-                                className={inputClass}
-                              />
-                            </Field>
-
-                            <Field label="Contact Number" icon={Phone} required>
-                              <input
-                                required
-                                type="tel"
-                                maxLength={255}
-                                value={newAddress.phone}
-                                onChange={(event) =>
-                                  updateNewAddress("phone", event.target.value)
-                                }
-                                placeholder="03XX XXXXXXX"
-                                className={inputClass}
-                              />
-                            </Field>
-
-                            <Field label="City" icon={MapPin} required>
-                              <input
-                                required
-                                maxLength={255}
-                                value={newAddress.city}
-                                onChange={(event) =>
-                                  updateNewAddress("city", event.target.value)
-                                }
-                                placeholder="Your city"
-                                className={inputClass}
-                              />
-                            </Field>
-                          </div>
-
-                          <Field label="Street Address" required>
-                            <input
-                              required
-                              maxLength={255}
-                              value={newAddress.addressLine1}
-                              onChange={(event) =>
-                                updateNewAddress(
-                                  "addressLine1",
-                                  event.target.value,
-                                )
-                              }
-                              placeholder="House number, street, area"
-                              className={inputClass}
-                            />
-                          </Field>
-
-                          <Field label="Apartment / Building / Area">
-                            <input
-                              value={newAddress.addressLine2}
-                              onChange={(event) =>
-                                updateNewAddress(
-                                  "addressLine2",
-                                  event.target.value,
-                                )
-                              }
-                              placeholder="Optional address details"
-                              className={inputClass}
-                            />
-                          </Field>
-
-                          <div className="grid gap-4 sm:grid-cols-2">
-                            <Field label="State / Province">
-                              <input
-                                value={newAddress.state}
-                                onChange={(event) =>
-                                  updateNewAddress("state", event.target.value)
-                                }
-                                placeholder="Optional"
-                                className={inputClass}
-                              />
-                            </Field>
-                            <Field label="Postal Code">
-                              <input
-                                value={newAddress.postalCode}
-                                onChange={(event) =>
-                                  updateNewAddress(
-                                    "postalCode",
-                                    event.target.value,
-                                  )
-                                }
-                                placeholder="Optional"
-                                className={inputClass}
-                              />
-                            </Field>
-                          </div>
-                        </div>
-                      )}
-
-                      {!useNewAddress && selectedAddressId && (
-                        <div className="mt-4 flex items-start gap-2 rounded-xl bg-teal-50 p-3 text-xs leading-5 text-teal-800 dark:bg-teal-950/30 dark:text-teal-300">
-                          <Phone size={15} className="mt-0.5 shrink-0" />
-                          Your saved address contact number will be used for
-                          pickup coordination.
-                        </div>
-                      )}
-                    </section>
-
-                    <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:p-6">
-                      <SectionHeading
-                        icon={CalendarDays}
-                        title="Pickup Schedule"
-                        description="Choose when you would like our team to collect your laundry."
-                      />
-
-                      <div className="mt-5">
-                        <Field
-                          label="Pickup Date and Time"
-                          icon={Clock}
-                          required
-                        >
-                          <input
-                            type="datetime-local"
-                            required
-                            min={getMinimumDateTime()}
-                            value={pickupDateTime}
-                            onChange={(event) =>
-                              setPickupDateTime(event.target.value)
-                            }
-                            className={inputClass}
-                          />
-                        </Field>
-                      </div>
-
-                      <div className="mt-4 flex items-start gap-2 rounded-xl bg-blue-50 p-3 text-xs leading-5 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300">
-                        <Clock size={15} className="mt-0.5 shrink-0" />
-                        This is your requested pickup time. The team will
-                        coordinate with you if any schedule adjustment is
-                        required.
-                      </div>
-                    </section>
-
-                    <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:p-6">
-                      <SectionHeading
-                        icon={ClipboardList}
-                        title="Pickup Instructions"
-                        description="Share any useful details for our pickup team."
-                      />
-
-                      <div className="mt-5">
-                        <Field label="Additional Instructions">
-                          <textarea
-                            rows={4}
-                            maxLength={1000}
-                            value={customerNotes}
-                            onChange={(event) =>
-                              setCustomerNotes(event.target.value)
-                            }
-                            placeholder="For example: Please call before arriving, use the side entrance, or other special instructions..."
-                            className={`${inputClass} resize-y`}
-                          />
-                          <span className="mt-1 block text-right text-xs text-slate-400">
-                            {customerNotes.length}/1000
-                          </span>
-                        </Field>
-                      </div>
-                    </section>
-                  </div>
-
-                  <aside className="space-y-5 lg:sticky lg:top-6">
-                    <OrderSummary
-                      items={selectedServices}
-                      subtotal={subtotal}
-                    />
-
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-                      <div className="flex items-center gap-2">
-                        <Package
-                          size={18}
-                          className="text-teal-600 dark:text-teal-400"
-                        />
-                        <h3 className="font-bold text-slate-900 dark:text-white">
-                          Before You Place Your Order
-                        </h3>
-                      </div>
-
-                      <ul className="mt-4 space-y-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
-                        <li className="flex gap-2">
-                          <CheckCircle2
-                            size={15}
-                            className="mt-0.5 shrink-0 text-emerald-500"
-                          />
-                          Your selected services will be saved in your order.
-                        </li>
-                        <li className="flex gap-2">
-                          <CheckCircle2
-                            size={15}
-                            className="mt-0.5 shrink-0 text-emerald-500"
-                          />
-                          Your pickup address and contact information will be
-                          attached to the order.
-                        </li>
-                        <li className="flex gap-2">
-                          <CheckCircle2
-                            size={15}
-                            className="mt-0.5 shrink-0 text-emerald-500"
-                          />
-                          You can track the order from My Orders.
-                        </li>
-                      </ul>
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={submitting || addressLoading}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-4 text-sm font-extrabold text-white shadow-lg shadow-teal-600/10 transition hover:bg-teal-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {submitting ? (
-                        <>
-                          <LoaderCircle size={19} className="animate-spin" />
-                          Placing Your Order...
-                        </>
-                      ) : (
-                        <>
-                          <CheckCircle2 size={19} />
-                          Place Order · {formatAmount(subtotal)}
-                        </>
-                      )}
-                    </button>
-
-                    <p className="text-center text-xs leading-5 text-slate-400">
-                      By placing this order, you confirm your selected services
-                      and pickup details.
-                    </p>
-                  </aside>
-                </div>
-              </form>
-            )}
-          </section>
+        {loading ? (
+          <OrdersSkeleton />
+        ) : error ? null : filteredOrders.length === 0 ? (
+          <EmptyOrders hasFilters={hasFilters} onClear={clearFilters} />
+        ) : (
+          <div className="space-y-4">
+            {filteredOrders.map((order, index) => (
+              <OrderCard
+                key={order.id || order.orderNumber || index}
+                order={order}
+                onViewDetails={(selected) => {
+                  setActionMessage(null);
+                  setSelectedOrder(selected);
+                }}
+              />
+            ))}
+          </div>
         )}
       </div>
+
+      {selectedOrder && (
+        <OrderDetailsModal
+          order={selectedOrder}
+          onClose={() => {
+            if (!cancelling) {
+              setSelectedOrder(null);
+              setActionMessage(null);
+            }
+          }}
+          onCancel={handleCancelOrder}
+          cancelling={cancelling}
+          actionMessage={actionMessage}
+        />
+      )}
     </DashboardLayout>
   );
 }
