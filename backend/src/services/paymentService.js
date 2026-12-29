@@ -1,5 +1,11 @@
 import { prisma } from "../config/prisma.js";
 
+const createPaymentError = (message, statusCode) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+};
+
 const paymentInclude = {
   order: {
     select: {
@@ -11,6 +17,36 @@ const paymentInclude = {
       status: true,
     },
   },
+};
+
+const successfulStatuses = ["PAID", "PARTIALLY_PAID"];
+
+const reservedStatuses = ["PENDING", ...successfulStatuses];
+
+const allowedPaymentTransitions = {
+  PENDING: ["PAID", "PARTIALLY_PAID", "FAILED"],
+  PARTIALLY_PAID: ["PAID", "FAILED", "REFUNDED"],
+  PAID: ["REFUNDED"],
+  FAILED: [],
+  REFUNDED: [],
+};
+
+const runSerializableTransaction = async (callback) => {
+  const maxRetries = 3;
+
+  for (let attempt = 0; attempt < maxRetries; attempt += 1) {
+    try {
+      return await prisma.$transaction(callback, {
+        isolationLevel: "Serializable",
+      });
+    } catch (error) {
+      if (error.code === "P2034" && attempt < maxRetries - 1) {
+        continue;
+      }
+
+      throw error;
+    }
+  }
 };
 
 const notifyAdmins = async (tx, notification) => {
@@ -38,7 +74,7 @@ const syncOrderPaymentStatus = async (tx, orderId) => {
   });
 
   const successfulAmount = payments
-    .filter((payment) => ["PAID", "PARTIALLY_PAID"].includes(payment.status))
+    .filter((payment) => successfulStatuses.includes(payment.status))
     .reduce((sum, payment) => sum + Number(payment.amount), 0);
 
   const order = await tx.laundryOrder.findUnique({
@@ -47,7 +83,7 @@ const syncOrderPaymentStatus = async (tx, orderId) => {
   });
 
   if (!order) {
-    throw new Error("Order not found.");
+    throw createPaymentError("Order not found.", 404);
   }
 
   let paymentStatus = "PENDING";
@@ -60,7 +96,9 @@ const syncOrderPaymentStatus = async (tx, orderId) => {
     payments.length > 0 &&
     payments.every((payment) => ["FAILED", "REFUNDED"].includes(payment.status))
   ) {
-    paymentStatus = "FAILED";
+    paymentStatus = payments.some((payment) => payment.status === "REFUNDED")
+      ? "REFUNDED"
+      : "FAILED";
   }
 
   await tx.laundryOrder.update({
@@ -71,11 +109,16 @@ const syncOrderPaymentStatus = async (tx, orderId) => {
   return paymentStatus;
 };
 
+const getReservedAmount = (payments) =>
+  payments
+    .filter((payment) => reservedStatuses.includes(payment.status))
+    .reduce((sum, payment) => sum + Number(payment.amount), 0);
+
 export const paymentService = {
   createCustomerPayment: async (customerId, data) => {
     const { orderId, amount, method, reference, notes } = data;
 
-    return prisma.$transaction(async (tx) => {
+    return runSerializableTransaction(async (tx) => {
       const order = await tx.laundryOrder.findFirst({
         where: {
           id: orderId,
@@ -84,32 +127,34 @@ export const paymentService = {
       });
 
       if (!order) {
-        throw new Error("Order not found.");
+        throw createPaymentError("Order not found.", 404);
       }
 
       if (order.status === "CANCELLED") {
-        throw new Error("Payments cannot be added to cancelled orders.");
+        throw createPaymentError(
+          "Payments cannot be added to cancelled orders.",
+          400,
+        );
       }
 
       const existingPayments = await tx.payment.findMany({
-        where: {
-          orderId,
-          status: {
-            in: ["PAID", "PARTIALLY_PAID"],
-          },
-        },
+        where: { orderId },
       });
 
-      const paidAmount = existingPayments.reduce(
-        (sum, payment) => sum + Number(payment.amount),
-        0,
-      );
-
-      const remainingAmount = Number(order.total) - paidAmount;
+      const reservedAmount = getReservedAmount(existingPayments);
+      const remainingAmount = Number(order.total) - reservedAmount;
 
       if (amount > remainingAmount) {
-        throw new Error(
-          `Payment exceeds the remaining balance of ${remainingAmount}.`,
+        throw createPaymentError(
+          `Payment exceeds the remaining balance of ${Math.max(0, remainingAmount).toFixed(2)}.`,
+          400,
+        );
+      }
+
+      if (remainingAmount <= 0) {
+        throw createPaymentError(
+          "The order has no remaining payment balance.",
+          400,
         );
       }
 
@@ -214,28 +259,63 @@ export const paymentService = {
   },
 
   updatePaymentStatus: async (paymentId, newStatus, data = {}) => {
-    return prisma.$transaction(async (tx) => {
+    return runSerializableTransaction(async (tx) => {
       const existingPayment = await tx.payment.findUnique({
         where: { id: paymentId },
         include: paymentInclude,
       });
 
       if (!existingPayment) {
-        throw new Error("Payment not found.");
+        throw createPaymentError("Payment not found.", 404);
+      }
+
+      if (existingPayment.status === newStatus) {
+        throw createPaymentError(
+          `Payment is already in ${newStatus} status.`,
+          409,
+        );
+      }
+
+      const allowedTransitions =
+        allowedPaymentTransitions[existingPayment.status] || [];
+
+      if (!allowedTransitions.includes(newStatus)) {
+        throw createPaymentError(
+          `Invalid payment status transition from ${existingPayment.status} to ${newStatus}.`,
+          400,
+        );
+      }
+
+      if (successfulStatuses.includes(newStatus)) {
+        const otherPayments = await tx.payment.findMany({
+          where: {
+            orderId: existingPayment.orderId,
+            id: { not: paymentId },
+          },
+        });
+
+        const reservedAmount = getReservedAmount(otherPayments);
+        const orderTotal = Number(existingPayment.order.total);
+        const remainingAmount = orderTotal - reservedAmount;
+
+        if (Number(existingPayment.amount) > remainingAmount) {
+          throw createPaymentError(
+            `Payment approval exceeds the remaining order balance of ${Math.max(0, remainingAmount).toFixed(2)}.`,
+            409,
+          );
+        }
       }
 
       const updatedPayment = await tx.payment.update({
         where: { id: paymentId },
         data: {
           status: newStatus,
-          ...(newStatus === "PAID" || newStatus === "PARTIALLY_PAID"
-            ? { paidAt: new Date() }
-            : {}),
+          paidAt: successfulStatuses.includes(newStatus) ? new Date() : null,
           ...(data.transactionId !== undefined
-            ? { transactionId: data.transactionId || null }
+            ? { transactionId: data.transactionId?.trim() || null }
             : {}),
           ...(data.reference !== undefined
-            ? { reference: data.reference || null }
+            ? { reference: data.reference?.trim() || null }
             : {}),
           ...(data.notes !== undefined
             ? { notes: data.notes?.trim() || null }

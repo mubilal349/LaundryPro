@@ -1,5 +1,28 @@
 import { paymentService } from "../services/paymentService.js";
 
+const sendError = (res, error, fallbackMessage) => {
+  const message = error.message || fallbackMessage;
+
+  const statusCode =
+    error.statusCode ||
+    (message === "Payment not found." || message === "Order not found."
+      ? 404
+      : message.includes("already") ||
+          message.includes("exceeds") ||
+          message.includes("remaining balance") ||
+          message.includes("cancelled") ||
+          message.includes("transition") ||
+          message.includes("cannot") ||
+          message.includes("must be")
+        ? 400
+        : 500);
+
+  return res.status(statusCode).json({
+    success: false,
+    message: statusCode >= 500 ? fallbackMessage : message,
+  });
+};
+
 export const createCustomerPayment = async (req, res) => {
   try {
     const { orderId, amount, method, reference, notes } = req.validated.body;
@@ -18,20 +41,7 @@ export const createCustomerPayment = async (req, res) => {
       data: { payment },
     });
   } catch (error) {
-    const message = error.message || "Failed to create payment.";
-
-    const statusCode =
-      message === "Order not found."
-        ? 404
-        : message.includes("exceeds the remaining balance") ||
-            message.includes("cancelled orders")
-          ? 400
-          : 500;
-
-    return res.status(statusCode).json({
-      success: false,
-      message,
-    });
+    return sendError(res, error, "Failed to create payment.");
   }
 };
 
@@ -45,10 +55,7 @@ export const getCustomerPayments = async (req, res) => {
       data: { payments },
     });
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Failed to retrieve payment history.",
-    });
+    return sendError(res, error, "Failed to retrieve payment history.");
   }
 };
 
@@ -74,10 +81,7 @@ export const getCustomerPaymentById = async (req, res) => {
       data: { payment },
     });
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Failed to retrieve payment.",
-    });
+    return sendError(res, error, "Failed to retrieve payment.");
   }
 };
 
@@ -98,10 +102,7 @@ export const getAllPayments = async (req, res) => {
       data: result,
     });
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Failed to retrieve payments.",
-    });
+    return sendError(res, error, "Failed to retrieve payments.");
   }
 };
 
@@ -122,11 +123,6 @@ export const updatePaymentStatus = async (req, res) => {
       data: result,
     });
   } catch (error) {
-    const message = error.message || "Failed to update payment status.";
-
-    return res.status(message === "Payment not found." ? 404 : 500).json({
-      success: false,
-      message,
-    });
+    return sendError(res, error, "Failed to update payment status.");
   }
 };
