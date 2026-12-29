@@ -31,6 +31,15 @@ const fulfillmentInclude = {
   },
 };
 
+const allowedFulfillmentTransitions = {
+  SCHEDULED: ["ASSIGNED", "CANCELLED"],
+  ASSIGNED: ["IN_TRANSIT", "FAILED", "CANCELLED"],
+  IN_TRANSIT: ["COMPLETED", "FAILED", "CANCELLED"],
+  COMPLETED: [],
+  FAILED: [],
+  CANCELLED: [],
+};
+
 const getFulfillmentLabel = (type) =>
   type === "PICKUP" ? "Pickup" : "Delivery";
 
@@ -85,7 +94,26 @@ const syncOrderStatus = async (
     },
   });
 
-  if (!order || order.status === newOrderStatus) return;
+  if (!order) {
+    throw new Error("Order associated with this fulfillment was not found.");
+  }
+
+  // Idempotency: do not create duplicate history or notifications.
+  if (order.status === newOrderStatus) return;
+
+  const allowedOrderSources = {
+    PICKED_UP: ["CONFIRMED", "PICKUP_SCHEDULED"],
+    OUT_FOR_DELIVERY: ["READY_FOR_DELIVERY"],
+    DELIVERED: ["OUT_FOR_DELIVERY"],
+  };
+
+  const allowedSources = allowedOrderSources[newOrderStatus] || [];
+
+  if (!allowedSources.includes(order.status)) {
+    throw new Error(
+      `Cannot update order from ${order.status} to ${newOrderStatus} through fulfillment. Please verify the order status first.`,
+    );
+  }
 
   await tx.laundryOrder.update({
     where: { id: orderId },
@@ -200,8 +228,10 @@ export const fulfillmentService = {
         throw new Error("Order not found.");
       }
 
-      if (order.status === "CANCELLED") {
-        throw new Error("Cannot schedule fulfillment for a cancelled order.");
+      if (["CANCELLED", "DELIVERED"].includes(order.status)) {
+        throw new Error(
+          "Cannot schedule fulfillment for a cancelled or delivered order.",
+        );
       }
 
       if (data.addressId) {
@@ -276,8 +306,16 @@ export const fulfillmentService = {
         throw new Error("Active staff member not found.");
       }
 
-      if (["COMPLETED", "CANCELLED"].includes(fulfillment.status)) {
-        throw new Error("This fulfillment cannot be assigned.");
+      if (!["SCHEDULED", "ASSIGNED"].includes(fulfillment.status)) {
+        throw new Error(
+          "Staff can only be assigned to scheduled or already assigned fulfillments.",
+        );
+      }
+
+      if (fulfillment.assignedStaffId === staffId) {
+        throw new Error(
+          "This staff member is already assigned to the fulfillment.",
+        );
       }
 
       const updated = await tx.orderFulfillment.update({
@@ -337,9 +375,9 @@ export const fulfillmentService = {
         throw new Error("Fulfillment not found.");
       }
 
-      if (["COMPLETED", "CANCELLED"].includes(fulfillment.status)) {
+      if (!["SCHEDULED", "ASSIGNED"].includes(fulfillment.status)) {
         throw new Error(
-          "Completed or cancelled fulfillment cannot be rescheduled.",
+          "Only scheduled or assigned fulfillments can be rescheduled.",
         );
       }
 
@@ -408,8 +446,13 @@ export const fulfillmentService = {
         throw new Error("You can only update your assigned tasks.");
       }
 
-      if (["COMPLETED", "CANCELLED", "FAILED"].includes(fulfillment.status)) {
-        throw new Error("This fulfillment is already finalized.");
+      const allowedNextStatuses =
+        allowedFulfillmentTransitions[fulfillment.status] || [];
+
+      if (!allowedNextStatuses.includes(newStatus)) {
+        throw new Error(
+          `Invalid fulfillment status transition: ${fulfillment.status} to ${newStatus}.`,
+        );
       }
 
       const updated = await tx.orderFulfillment.update({
