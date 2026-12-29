@@ -1,11 +1,13 @@
 import { WashingMachine } from "lucide-react";
 
-export default function BrandLogo({ className = "" }) {
+export default function BrandLogo({ className = "", collapsed = false }) {
   return (
     <div
-      className={`flex items-center gap-3 text-2xl font-extrabold text-teal-700 transition-colors dark:text-teal-400 ${className}`}
+      className={`flex items-center ${
+        collapsed ? "justify-center" : "gap-3"
+      } text-2xl font-extrabold text-teal-700 transition-all dark:text-teal-400 ${className}`}
     >
-      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-900/40">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-900/40">
         <WashingMachine
           size={26}
           strokeWidth={2.2}
@@ -13,7 +15,9 @@ export default function BrandLogo({ className = "" }) {
         />
       </div>
 
-      <span className="tracking-tight">LaundryPro</span>
+      {!collapsed && (
+        <span className="whitespace-nowrap tracking-tight">LaundryPro</span>
+      )}
     </div>
   );
 }
