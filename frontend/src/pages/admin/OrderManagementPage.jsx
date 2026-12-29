@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "react-hot-toast";
 import {
   AlertCircle,
-  ArrowDown,
-  ArrowUp,
   CalendarDays,
   CheckCircle2,
   ChevronLeft,
@@ -274,6 +272,7 @@ function OrderDetailsModal({ order, onClose, onStatusUpdated }) {
 
   useEffect(() => {
     setNextStatus(allowedStatuses[0] || "");
+    setNote("");
   }, [order.id, order.status]);
 
   useEffect(() => {
@@ -282,6 +281,7 @@ function OrderDetailsModal({ order, onClose, onStatusUpdated }) {
     };
 
     window.addEventListener("keydown", handleKeyDown);
+
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose, saving]);
 
@@ -314,7 +314,7 @@ function OrderDetailsModal({ order, onClose, onStatusUpdated }) {
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !saving) onClose();
       }}
@@ -323,13 +323,14 @@ function OrderDetailsModal({ order, onClose, onStatusUpdated }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="order-details-title"
-        className="flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+        className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
       >
-        <header className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 dark:border-slate-800 sm:px-6">
+        <header className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 dark:border-slate-800 dark:bg-slate-900 sm:px-6">
           <div className="min-w-0">
             <p className="text-xs font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400">
               Order information
             </p>
+
             <h2
               id="order-details-title"
               className="mt-1 truncate text-lg font-extrabold text-slate-900 dark:text-white"
@@ -351,7 +352,9 @@ function OrderDetailsModal({ order, onClose, onStatusUpdated }) {
 
         <div className="overflow-y-auto p-5 sm:p-6">
           <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={order.status} />
             <StatusBadge status={order.paymentStatus} payment />
+
             <span className="text-xs text-slate-500 dark:text-slate-400">
               Created {formatDate(order.createdAt, true)}
             </span>
@@ -362,12 +365,21 @@ function OrderDetailsModal({ order, onClose, onStatusUpdated }) {
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Customer information
               </h3>
+
               <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-200">
                 {getCustomerName(order.customer)}
               </p>
+
               <p className="mt-1 break-all text-sm text-slate-500 dark:text-slate-400">
                 {order.customer?.email || "No email available"}
               </p>
+
+              {order.customer?.phone && (
+                <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+                  {order.customer.phone}
+                </p>
+              )}
+
               {order.customer?.id && (
                 <p className="mt-2 text-xs text-slate-400">
                   Customer ID: {order.customer.id}
@@ -379,28 +391,28 @@ function OrderDetailsModal({ order, onClose, onStatusUpdated }) {
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Order summary
               </h3>
+
               <div className="mt-3 space-y-2 text-sm">
                 <div className="flex justify-between gap-3 text-slate-500 dark:text-slate-400">
                   <span>Subtotal</span>
                   <span>{formatCurrency(order.subtotal)}</span>
                 </div>
+
                 <div className="flex justify-between gap-3 text-slate-500 dark:text-slate-400">
-                  <span>Delivery fee</span>
-                  <span>{formatCurrency(order.deliveryFee)}</span>
+                  <span>Tax</span>
+                  <span>{formatCurrency(order.tax)}</span>
                 </div>
+
                 {Number(order.discount || 0) > 0 && (
                   <div className="flex justify-between gap-3 text-emerald-600">
                     <span>Discount</span>
                     <span>-{formatCurrency(order.discount)}</span>
                   </div>
                 )}
+
                 <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-extrabold text-slate-900 dark:border-slate-700 dark:text-white">
                   <span>Total</span>
-                  <span>
-                    {formatCurrency(
-                      order.totalAmount ?? order.total ?? order.grandTotal,
-                    )}
-                  </span>
+                  <span>{formatCurrency(order.total)}</span>
                 </div>
               </div>
             </section>
@@ -409,6 +421,7 @@ function OrderDetailsModal({ order, onClose, onStatusUpdated }) {
           <section className="mt-6">
             <div className="mb-3 flex items-center gap-2">
               <Package size={18} className="text-teal-600 dark:text-teal-400" />
+
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Order items ({items.length})
               </h3>
@@ -478,11 +491,14 @@ function OrderDetailsModal({ order, onClose, onStatusUpdated }) {
                           fulfillment.type || fulfillment.fulfillmentType,
                         )}
                       </p>
+
                       <StatusBadge status={fulfillment.status} />
                     </div>
+
                     <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
                       Scheduled: {formatDate(fulfillment.scheduledAt, true)}
                     </p>
+
                     {fulfillment.address && (
                       <p className="mt-2 text-sm leading-5 text-slate-600 dark:text-slate-300">
                         {[
@@ -518,19 +534,23 @@ function OrderDetailsModal({ order, onClose, onStatusUpdated }) {
                   >
                     <div className="relative flex w-5 shrink-0 justify-center">
                       <span className="mt-1.5 h-2.5 w-2.5 rounded-full bg-teal-500 ring-4 ring-teal-50 dark:ring-teal-900/30" />
+
                       {index !== history.length - 1 && (
                         <span className="absolute top-5 h-full w-px bg-slate-200 dark:bg-slate-700" />
                       )}
                     </div>
+
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
                           {formatLabel(entry.status)}
                         </span>
+
                         <span className="text-xs text-slate-400">
                           {formatDate(entry.createdAt, true)}
                         </span>
                       </div>
+
                       {entry.note && (
                         <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
                           {entry.note}
@@ -549,6 +569,7 @@ function OrderDetailsModal({ order, onClose, onStatusUpdated }) {
                 size={18}
                 className="text-teal-700 dark:text-teal-400"
               />
+
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Update order status
               </h3>
@@ -599,6 +620,7 @@ function OrderDetailsModal({ order, onClose, onStatusUpdated }) {
                     ) : (
                       <CheckCircle2 size={16} />
                     )}
+
                     {saving ? "Updating..." : "Update status"}
                   </button>
                 </div>
@@ -613,6 +635,7 @@ function OrderDetailsModal({ order, onClose, onStatusUpdated }) {
 
 export default function OrderManagementPage() {
   const [orders, setOrders] = useState([]);
+
   const [pagination, setPagination] = useState({
     page: 1,
     limit: PAGE_SIZE,
@@ -667,25 +690,21 @@ export default function OrderManagementPage() {
 
       try {
         const result = await orderService.getAdminOrders(filters);
+
         setOrders(result.orders);
         setPagination(result.pagination);
-
-        if (selectedOrder?.id) {
-          const refreshedOrder = result.orders.find(
-            (order) => order.id === selectedOrder.id,
-          );
-
-          if (refreshedOrder) setSelectedOrder(refreshedOrder);
-        }
       } catch (requestError) {
         setError(requestError.message || "Unable to load orders.");
-        if (!silent) setOrders([]);
+
+        if (!silent) {
+          setOrders([]);
+        }
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [filters, selectedOrder?.id],
+    [filters],
   );
 
   useEffect(() => {
@@ -709,6 +728,7 @@ export default function OrderManagementPage() {
   const handleStatusUpdated = async (updatedOrder) => {
     if (updatedOrder) {
       setSelectedOrder(updatedOrder);
+
       setOrders((current) =>
         current.map((order) =>
           order.id === updatedOrder.id ? updatedOrder : order,
@@ -734,9 +754,11 @@ export default function OrderManagementPage() {
               <ShoppingBag size={17} />
               Administration
             </div>
+
             <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
               Order Management
             </h1>
+
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">
               Review customer orders, monitor payments, and manage order
               progress.
@@ -761,12 +783,14 @@ export default function OrderManagementPage() {
             icon={ShoppingBag}
             tone="teal"
           />
+
           <SummaryCard
             label="Current page"
             value={`${currentPage} / ${totalPages}`}
             icon={CalendarDays}
             tone="blue"
           />
+
           <SummaryCard
             label="Orders per page"
             value={PAGE_SIZE}
@@ -781,6 +805,7 @@ export default function OrderManagementPage() {
               <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
                 Find orders
               </h2>
+
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 Search and filter the order records.
               </p>
@@ -804,6 +829,7 @@ export default function OrderManagementPage() {
                 size={17}
                 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
               />
+
               <input
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
@@ -822,6 +848,7 @@ export default function OrderManagementPage() {
               aria-label="Filter by order status"
             >
               <option value="">All order statuses</option>
+
               {ORDER_STATUSES.map((item) => (
                 <option key={item} value={item}>
                   {formatLabel(item)}
@@ -839,6 +866,7 @@ export default function OrderManagementPage() {
               aria-label="Filter by payment status"
             >
               <option value="">All payment statuses</option>
+
               {PAYMENT_STATUSES.map((item) => (
                 <option key={item} value={item}>
                   {formatLabel(item)}
@@ -858,6 +886,7 @@ export default function OrderManagementPage() {
                 aria-label="From date"
                 className={inputClass}
               />
+
               <input
                 type="date"
                 value={dateTo}
@@ -871,6 +900,7 @@ export default function OrderManagementPage() {
               />
             </div>
           </div>
+
           <p className="mt-2 text-[11px] text-slate-400">
             Date range: from and to dates are inclusive.
           </p>
@@ -882,11 +912,13 @@ export default function OrderManagementPage() {
               <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
                 All orders
               </h2>
+
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {totalOrders.toLocaleString("en-PK")} matching order
                 {totalOrders === 1 ? "" : "s"}
               </p>
             </div>
+
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <Clock3 size={14} />
               Latest orders first
@@ -900,12 +932,15 @@ export default function OrderManagementPage() {
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-400">
                 <AlertCircle size={23} />
               </div>
+
               <h3 className="mt-4 text-sm font-bold text-slate-900 dark:text-white">
                 Unable to load orders
               </h3>
+
               <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
                 {error}
               </p>
+
               <button
                 type="button"
                 onClick={() => fetchOrders()}
@@ -955,36 +990,40 @@ export default function OrderManagementPage() {
                               <p className="truncate text-sm font-extrabold text-slate-900 dark:text-white">
                                 {order.orderNumber || "Order"}
                               </p>
+
                               <p className="mt-1 truncate text-[11px] text-slate-400">
                                 {order.id}
                               </p>
                             </div>
                           </div>
                         </td>
+
                         <td className="px-5 py-4">
                           <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
                             {getCustomerName(order.customer)}
                           </p>
+
                           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                             {order.customer?.email || "No email"}
                           </p>
                         </td>
+
                         <td className="px-5 py-4 text-sm text-slate-600 dark:text-slate-300">
                           {formatDate(order.createdAt)}
                         </td>
+
                         <td className="px-5 py-4 text-sm font-bold text-slate-900 dark:text-white">
-                          {formatCurrency(
-                            order.totalAmount ??
-                              order.total ??
-                              order.grandTotal,
-                          )}
+                          {formatCurrency(order.total)}
                         </td>
+
                         <td className="px-5 py-4">
                           <StatusBadge status={order.status} />
                         </td>
+
                         <td className="px-5 py-4">
                           <StatusBadge status={order.paymentStatus} payment />
                         </td>
+
                         <td className="px-5 py-4 text-right">
                           <button
                             type="button"
@@ -1012,18 +1051,19 @@ export default function OrderManagementPage() {
                           <p className="truncate text-sm font-extrabold text-slate-900 dark:text-white">
                             {order.orderNumber || "Order"}
                           </p>
+
                           <p className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">
                             {getCustomerName(order.customer)}
                           </p>
+
                           <p className="mt-1 text-xs text-slate-400">
                             {formatDate(order.createdAt, true)}
                           </p>
                         </div>
                       </div>
+
                       <p className="shrink-0 text-sm font-extrabold text-slate-900 dark:text-white">
-                        {formatCurrency(
-                          order.totalAmount ?? order.total ?? order.grandTotal,
-                        )}
+                        {formatCurrency(order.total)}
                       </p>
                     </div>
 
