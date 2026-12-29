@@ -14,6 +14,7 @@ import {
   Truck,
   PanelLeftClose,
   PanelLeftOpen,
+  CreditCard,
 } from "lucide-react";
 
 import BrandLogo from "../common/BrandLogo";
@@ -30,6 +31,13 @@ const navigation = [
     label: "Order Management",
     path: "/admin/orders",
     icon: ClipboardList,
+    enabled: true,
+    adminOnly: true,
+  },
+  {
+    label: "Payment Management",
+    path: "/admin/payments",
+    icon: CreditCard,
     enabled: true,
     adminOnly: true,
   },
@@ -58,6 +66,13 @@ const navigation = [
     label: "My Orders",
     path: "/orders",
     icon: Package,
+    enabled: true,
+    customerOnly: true,
+  },
+  {
+    label: "My Payments",
+    path: "/payments",
+    icon: CreditCard,
     enabled: true,
     customerOnly: true,
   },
