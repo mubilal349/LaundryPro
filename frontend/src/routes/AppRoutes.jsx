@@ -11,6 +11,7 @@ import ServiceManagementPage from "../pages/admin/ServiceManagementPage";
 import OrderManagementPage from "../pages/admin/OrderManagementPage";
 import ProfilePage from "../pages/customer/ProfilePage";
 import AddressesPage from "../pages/customer/AddressesPage";
+import FulfillmentManagementPage from "../pages/admin/FulfillmentManagementPage";
 
 export default function AppRoutes() {
   return (
@@ -77,6 +78,15 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["ADMIN"]}>
             <OrderManagementPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/dashboard/fulfillments"
+        element={
+          <ProtectedRoute allowedRoles={["ADMIN"]}>
+            <FulfillmentManagementPage />
           </ProtectedRoute>
         }
       />

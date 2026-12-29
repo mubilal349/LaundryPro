@@ -11,6 +11,7 @@ import {
   PlusCircle,
   Settings2,
   ClipboardList,
+  Truck,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
@@ -29,6 +30,13 @@ const navigation = [
     label: "Order Management",
     path: "/admin/orders",
     icon: ClipboardList,
+    enabled: true,
+    adminOnly: true,
+  },
+  {
+    label: "Fulfillment Management",
+    path: "/dashboard/fulfillments",
+    icon: Truck,
     enabled: true,
     adminOnly: true,
   },
@@ -126,23 +134,19 @@ export default function DashboardSidebar({ isOpen, onClose }) {
               : "justify-between px-6"
           }`}
         >
-          {/* Logo */}
           <div
             className={`flex min-w-0 items-center justify-center ${
               isCollapsed ? "lg:translate-x-1" : ""
             }`}
           >
-            {/* Full logo on mobile */}
             <BrandLogo collapsed={false} className="text-xl lg:hidden" />
 
-            {/* Collapsed/expanded logo on desktop */}
             <BrandLogo
               collapsed={isCollapsed}
               className="hidden text-xl lg:flex"
             />
           </div>
 
-          {/* Desktop collapse button */}
           <button
             type="button"
             onClick={toggleSidebar}
@@ -160,7 +164,6 @@ export default function DashboardSidebar({ isOpen, onClose }) {
             )}
           </button>
 
-          {/* Mobile close button */}
           <button
             type="button"
             onClick={onClose}

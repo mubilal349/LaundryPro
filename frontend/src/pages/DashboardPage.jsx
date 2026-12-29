@@ -113,7 +113,6 @@ export default function DashboardPage() {
           setOrderStatusCounts(orderStatistics.ordersByStatus ?? {});
         } else if (isStaff) {
           const tasks = await fulfillmentService.getMyTasks();
-
           const assignedTasks = Array.isArray(tasks) ? tasks : [];
 
           setStaffTasks(assignedTasks);
@@ -209,6 +208,7 @@ export default function DashboardPage() {
             tasks={staffTasks}
             orderStatusCounts={orderStatusCounts}
             loading={loading}
+            onTaskUpdated={() => fetchDashboard()}
           />
         ) : (
           <RecentOrders

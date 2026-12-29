@@ -1,13 +1,21 @@
+import { useState } from "react";
+import toast from "react-hot-toast";
 import {
   ClipboardList,
   CalendarDays,
   UserRound,
   Package,
+  Truck,
+  MapPin,
+  Phone,
+  ArrowRight,
   Clock3,
   CheckCircle2,
   AlertCircle,
-  Truck,
+  LoaderCircle,
 } from "lucide-react";
+
+import { fulfillmentService } from "../../services/fulfillmentService";
 
 const STATUS_CONFIG = {
   SCHEDULED: {
@@ -15,23 +23,17 @@ const STATUS_CONFIG = {
     style: "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
     color: "#3B82F6",
   },
-  PENDING: {
-    label: "Pending",
+  ASSIGNED: {
+    label: "Assigned",
     style:
       "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
     color: "#F59E0B",
   },
-  IN_PROGRESS: {
-    label: "In Progress",
+  IN_TRANSIT: {
+    label: "In Transit",
     style:
       "bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400",
     color: "#6366F1",
-  },
-  PICKED_UP: {
-    label: "Picked Up",
-    style:
-      "bg-violet-50 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400",
-    color: "#8B5CF6",
   },
   COMPLETED: {
     label: "Completed",
@@ -61,6 +63,8 @@ const STATUS_CONFIG = {
     color: "#64748B",
   },
 };
+
+const CLOSED_STATUSES = ["COMPLETED", "DELIVERED", "FAILED", "CANCELLED"];
 
 const formatStatus = (status) => {
   const normalized = String(status || "UNKNOWN").toUpperCase();
@@ -101,6 +105,26 @@ const getCustomerName = (customer) => {
     .trim();
 
   return name || customer.email || "Customer";
+};
+
+const getNextAction = (status) => {
+  if (status === "ASSIGNED") {
+    return {
+      label: "Start Task",
+      nextStatus: "IN_TRANSIT",
+      icon: Truck,
+    };
+  }
+
+  if (status === "IN_TRANSIT") {
+    return {
+      label: "Complete Task",
+      nextStatus: "COMPLETED",
+      icon: CheckCircle2,
+    };
+  }
+
+  return null;
 };
 
 function TaskStatusOverview({ counts, total }) {
@@ -164,9 +188,7 @@ function TaskStatusOverview({ counts, total }) {
                     <div className="flex min-w-0 items-center gap-2">
                       <span
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{
-                          backgroundColor: entry.config.color,
-                        }}
+                        style={{ backgroundColor: entry.config.color }}
                       />
 
                       <span className="truncate text-sm font-medium text-slate-700 dark:text-slate-300">
@@ -204,13 +226,19 @@ function TaskStatusOverview({ counts, total }) {
   );
 }
 
-function TaskCard({ task }) {
+function TaskCard({ task, onStatusUpdate, updating }) {
   const status = String(task.status || "UNKNOWN").toUpperCase();
   const statusConfig = STATUS_CONFIG[status] || STATUS_CONFIG.UNKNOWN;
 
   const order = task.order || {};
   const customer = order.customer;
   const isPickup = task.type === "PICKUP";
+
+  const action = getNextAction(status);
+  const ActionIcon = action?.icon;
+
+  const address = task.address || order.address;
+  const customerPhone = customer?.phone || customer?.phoneNumber;
 
   return (
     <article className="border-b border-slate-100 py-5 last:border-0 dark:border-slate-800">
@@ -227,7 +255,6 @@ function TaskCard({ task }) {
 
             <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <UserRound size={13} />
-
               <span className="truncate">{getCustomerName(customer)}</span>
             </div>
 
@@ -260,6 +287,24 @@ function TaskCard({ task }) {
         </div>
       </div>
 
+      {address && (
+        <div className="mt-4 flex items-start gap-2 text-sm text-slate-600 dark:text-slate-300">
+          <MapPin size={15} className="mt-0.5 shrink-0 text-teal-600" />
+          <span>
+            {[address.label, address.addressLine, address.street, address.city]
+              .filter(Boolean)
+              .join(", ") || "Address information available"}
+          </span>
+        </div>
+      )}
+
+      {customerPhone && (
+        <div className="mt-2 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+          <Phone size={14} className="text-teal-600" />
+          {customerPhone}
+        </div>
+      )}
+
       {task.notes && (
         <div className="mt-4 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
           <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
@@ -271,6 +316,34 @@ function TaskCard({ task }) {
           </p>
         </div>
       )}
+
+      {action && (
+        <div className="mt-4 flex justify-end">
+          <button
+            type="button"
+            onClick={() => onStatusUpdate(task)}
+            disabled={updating}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {updating ? (
+              <LoaderCircle size={16} className="animate-spin" />
+            ) : (
+              <ActionIcon size={16} />
+            )}
+
+            {updating ? "Updating..." : action.label}
+
+            {!updating && <ArrowRight size={15} />}
+          </button>
+        </div>
+      )}
+
+      {CLOSED_STATUSES.includes(status) && (
+        <div className="mt-4 flex items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+          <CheckCircle2 size={15} />
+          This task is closed.
+        </div>
+      )}
     </article>
   );
 }
@@ -279,7 +352,35 @@ export default function StaffTasks({
   tasks = [],
   orderStatusCounts = {},
   loading = false,
+  onTaskUpdated,
 }) {
+  const [updatingTaskId, setUpdatingTaskId] = useState(null);
+
+  const handleStatusUpdate = async (task) => {
+    const status = String(task.status || "").toUpperCase();
+    const action = getNextAction(status);
+
+    if (!action || !task.id) return;
+
+    try {
+      setUpdatingTaskId(task.id);
+
+      await fulfillmentService.updateMyTaskStatus(task.id, {
+        status: action.nextStatus,
+      });
+
+      toast.success(`Task updated to ${formatStatus(action.nextStatus)}.`);
+
+      if (onTaskUpdated) {
+        await onTaskUpdated();
+      }
+    } catch (error) {
+      toast.error(error.message || "Unable to update this task.");
+    } finally {
+      setUpdatingTaskId(null);
+    }
+  };
+
   const recentTasks = [...tasks]
     .sort((a, b) => {
       const dateA = new Date(a.scheduledAt || a.createdAt || 0).getTime();
@@ -332,7 +433,6 @@ export default function StaffTasks({
                   className="flex animate-pulse items-center gap-4"
                 >
                   <div className="h-11 w-11 rounded-xl bg-slate-200 dark:bg-slate-700" />
-
                   <div className="flex-1">
                     <div className="h-4 w-32 rounded bg-slate-200 dark:bg-slate-700" />
                     <div className="mt-2 h-3 w-24 rounded bg-slate-100 dark:bg-slate-800" />
@@ -358,7 +458,12 @@ export default function StaffTasks({
           ) : (
             <div>
               {recentTasks.map((task, index) => (
-                <TaskCard key={task.id || index} task={task} />
+                <TaskCard
+                  key={task.id || index}
+                  task={task}
+                  onStatusUpdate={handleStatusUpdate}
+                  updating={updatingTaskId === task.id}
+                />
               ))}
             </div>
           )}
