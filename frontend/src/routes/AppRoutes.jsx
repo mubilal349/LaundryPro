@@ -5,15 +5,18 @@ import ProtectedRoute from "../components/auth/ProtectedRoute";
 import SignInPage from "../pages/sign-in-page/SignInPage";
 import SignUpPage from "../pages/sign-up-page/SignUp";
 import DashboardPage from "../pages/DashboardPage";
+
 import OrdersPage from "../pages/customer/OrdersPage";
 import CreateOrderPage from "../pages/customer/CreateOrderPage";
-import ServiceManagementPage from "../pages/admin/ServiceManagementPage";
-import OrderManagementPage from "../pages/admin/OrderManagementPage";
 import ProfilePage from "../pages/customer/ProfilePage";
 import AddressesPage from "../pages/customer/AddressesPage";
-import FulfillmentManagementPage from "../pages/admin/FulfillmentManagementPage";
 import PaymentsPage from "../pages/customer/PaymentsPage";
+
+import ServiceManagementPage from "../pages/admin/ServiceManagementPage";
+import OrderManagementPage from "../pages/admin/OrderManagementPage";
+import FulfillmentManagementPage from "../pages/admin/FulfillmentManagementPage";
 import PaymentManagementPage from "../pages/admin/PaymentManagementPage";
+import ReportsPage from "../pages/admin/ReportsPage";
 
 export default function AppRoutes() {
   return (
@@ -30,6 +33,7 @@ export default function AppRoutes() {
         }
       />
 
+      {/* Customer routes */}
       <Route
         path="/orders"
         element={
@@ -75,6 +79,7 @@ export default function AppRoutes() {
         }
       />
 
+      {/* Admin routes */}
       <Route
         path="/admin/services"
         element={
@@ -94,19 +99,28 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/dashboard/fulfillments"
+        path="/admin/payments"
         element={
           <ProtectedRoute allowedRoles={["ADMIN"]}>
-            <FulfillmentManagementPage />
+            <PaymentManagementPage />
           </ProtectedRoute>
         }
       />
 
       <Route
-        path="/admin/payments"
+        path="/admin/reports"
         element={
           <ProtectedRoute allowedRoles={["ADMIN"]}>
-            <PaymentManagementPage />
+            <ReportsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/dashboard/fulfillments"
+        element={
+          <ProtectedRoute allowedRoles={["ADMIN"]}>
+            <FulfillmentManagementPage />
           </ProtectedRoute>
         }
       />

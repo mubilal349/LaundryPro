@@ -15,6 +15,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   CreditCard,
+  BarChart3,
 } from "lucide-react";
 
 import BrandLogo from "../common/BrandLogo";
@@ -26,6 +27,13 @@ const navigation = [
     path: "/dashboard",
     icon: LayoutDashboard,
     enabled: true,
+  },
+  {
+    label: "Reports",
+    path: "/admin/reports",
+    icon: BarChart3,
+    enabled: true,
+    adminOnly: true,
   },
   {
     label: "Order Management",
@@ -97,7 +105,6 @@ const navigation = [
     customerOnly: true,
   },
 ];
-
 export default function DashboardSidebar({ isOpen, onClose }) {
   const { role } = useAppAuth();
 
