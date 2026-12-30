@@ -22,6 +22,7 @@ import ReportsPage from "../pages/admin/ReportsPage";
 
 // STAFF ROUTES
 import AssignedTasksPage from "../pages/staff/AssignedTasksPage";
+import StaffProfilePage from "../pages/staff/StaffProfilePage";
 
 export default function AppRoutes() {
   return (
@@ -90,6 +91,15 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["STAFF"]}>
             <AssignedTasksPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/staff/profile"
+        element={
+          <ProtectedRoute allowedRoles={["STAFF"]}>
+            <StaffProfilePage />
           </ProtectedRoute>
         }
       />

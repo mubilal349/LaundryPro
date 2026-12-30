@@ -36,6 +36,13 @@ const navigation = [
     staffOnly: true,
   },
   {
+    label: "My Profile & Performance",
+    path: "/staff/profile",
+    icon: UserRound,
+    enabled: true,
+    staffOnly: true,
+  },
+  {
     label: "Reports",
     path: "/admin/reports",
     icon: BarChart3,

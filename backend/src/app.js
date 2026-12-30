@@ -12,6 +12,7 @@ import paymentRoutes from "./routes/paymentRoutes.js";
 import fulfillmentRoutes from "./routes/fulfillmentRoutes.js";
 import analyticsRoutes from "./routes/analyticsRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
+import staffRoutes from "./routes/staffRoutes.js";
 
 import { notFound, errorHandler } from "./middleware/errorMiddleware.js";
 import { apiLimiter } from "./middleware/rateLimitMiddleware.js";
@@ -65,6 +66,7 @@ app.use("/api/v1/payments", paymentRoutes);
 app.use("/api/v1/fulfillments", fulfillmentRoutes);
 app.use("/api/v1/analytics", analyticsRoutes);
 app.use("/api/v1/notifications", notificationRoutes);
+app.use("/api/v1/staff", staffRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
