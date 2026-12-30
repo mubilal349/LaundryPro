@@ -10,8 +10,10 @@ import {
   CreditCard,
   Eye,
   FilterX,
+  History,
   LoaderCircle,
   RefreshCw,
+  RotateCcw,
   Wallet,
   X,
 } from "lucide-react";
@@ -32,9 +34,9 @@ const PAYMENT_STATUSES = [
 const PAYMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER", "ONLINE"];
 
 const NEXT_STATUSES = {
-  PENDING: ["PAID", "PARTIALLY_PAID", "FAILED"],
-  PARTIALLY_PAID: ["PAID", "FAILED", "REFUNDED"],
-  PAID: ["REFUNDED"],
+  PENDING: ["PAID", "FAILED"],
+  PARTIALLY_PAID: ["PAID", "FAILED"],
+  PAID: [],
   FAILED: [],
   REFUNDED: [],
 };
@@ -93,6 +95,23 @@ function getCustomerName(customer) {
     .trim();
 
   return name || customer.email || "Unknown customer";
+}
+
+function getRefundTotals(payment) {
+  const refunds = payment.refunds || [];
+
+  const totalRefunded = refunds.reduce(
+    (sum, refund) => sum + Number(refund.amount || 0),
+    0,
+  );
+
+  const originalAmount = Number(payment.amount || 0);
+
+  return {
+    originalAmount,
+    totalRefunded,
+    remainingRefundable: Math.max(0, originalAmount - totalRefunded),
+  };
 }
 
 function StatusBadge({ status }) {
@@ -198,28 +217,45 @@ function PaymentDetailsModal({ payment, onClose, onPaymentUpdated }) {
   const [transactionId, setTransactionId] = useState("");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
+
+  const [refundMode, setRefundMode] = useState("FULL");
+  const [refundAmount, setRefundAmount] = useState("");
+  const [refundReason, setRefundReason] = useState("");
+
   const [saving, setSaving] = useState(false);
+  const [refunding, setRefunding] = useState(false);
 
   const allowedStatuses = NEXT_STATUSES[payment.status] || [];
   const customer = payment.order?.customer;
   const order = payment.order;
+
+  const refundTotals = getRefundTotals(payment);
+  const canRefund =
+    ["PAID", "PARTIALLY_PAID"].includes(payment.status) &&
+    refundTotals.remainingRefundable > 0;
+
+  const refunds = payment.refunds || [];
 
   useEffect(() => {
     setNextStatus(allowedStatuses[0] || "");
     setTransactionId(payment.transactionId || "");
     setReference(payment.reference || "");
     setNotes(payment.notes || "");
+
+    setRefundMode("FULL");
+    setRefundAmount(refundTotals.remainingRefundable.toFixed(2));
+    setRefundReason("");
   }, [payment.id, payment.status]);
 
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === "Escape" && !saving) onClose();
+      if (event.key === "Escape" && !saving && !refunding) onClose();
     };
 
     window.addEventListener("keydown", handleKeyDown);
 
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, saving]);
+  }, [onClose, saving, refunding]);
 
   const handleUpdate = async (event) => {
     event.preventDefault();
@@ -250,11 +286,77 @@ function PaymentDetailsModal({ payment, onClose, onPaymentUpdated }) {
     }
   };
 
+  const handleRefundModeChange = (mode) => {
+    setRefundMode(mode);
+
+    if (mode === "FULL") {
+      setRefundAmount(refundTotals.remainingRefundable.toFixed(2));
+    } else {
+      setRefundAmount("");
+    }
+  };
+
+  const handleRefund = async (event) => {
+    event.preventDefault();
+
+    if (refunding || !canRefund) return;
+
+    const amount = Number(refundAmount);
+    const reason = refundReason.trim();
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast.error("Enter a valid refund amount.");
+      return;
+    }
+
+    if (amount > refundTotals.remainingRefundable + 0.000001) {
+      toast.error("Refund amount exceeds the remaining refundable balance.");
+      return;
+    }
+
+    if (reason.length < 3) {
+      toast.error("Please provide a refund reason.");
+      return;
+    }
+
+    const isFullRefund =
+      Math.abs(amount - refundTotals.remainingRefundable) < 0.000001;
+
+    const confirmed = window.confirm(
+      `${isFullRefund ? "Process full" : "Process partial"} refund of ${formatCurrency(amount)} for payment ${payment.id}?`,
+    );
+
+    if (!confirmed) return;
+
+    setRefunding(true);
+
+    try {
+      const result = await paymentService.processPaymentRefund(payment.id, {
+        amount,
+        reason,
+      });
+
+      toast.success(
+        isFullRefund
+          ? "Full refund processed successfully."
+          : "Partial refund processed successfully.",
+      );
+
+      onPaymentUpdated(result?.payment || null);
+    } catch (error) {
+      toast.error(error.message || "Unable to process payment refund.");
+    } finally {
+      setRefunding(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !saving) onClose();
+        if (event.target === event.currentTarget && !saving && !refunding) {
+          onClose();
+        }
       }}
     >
       <section
@@ -279,7 +381,7 @@ function PaymentDetailsModal({ payment, onClose, onPaymentUpdated }) {
           <button
             type="button"
             onClick={onClose}
-            disabled={saving}
+            disabled={saving || refunding}
             aria-label="Close payment details"
             className="shrink-0 rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800"
           >
@@ -297,7 +399,7 @@ function PaymentDetailsModal({ payment, onClose, onPaymentUpdated }) {
 
           <section className="mt-5 rounded-2xl border border-teal-100 bg-teal-50/70 p-4 dark:border-teal-900/50 dark:bg-teal-950/20 sm:p-5">
             <p className="text-xs font-semibold text-teal-700 dark:text-teal-400">
-              Payment amount
+              Original payment amount
             </p>
             <p className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               {formatCurrency(payment.amount)}
@@ -390,6 +492,216 @@ function PaymentDetailsModal({ payment, onClose, onPaymentUpdated }) {
             </div>
           </section>
 
+          {/* Refund summary */}
+          <section className="mt-5 rounded-2xl border border-slate-200 p-4 dark:border-slate-800 sm:p-5">
+            <div className="flex items-center gap-2">
+              <RotateCcw
+                size={18}
+                className="text-teal-700 dark:text-teal-400"
+              />
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Refund summary
+              </h3>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/70">
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Original amount
+                </p>
+                <p className="mt-1 text-base font-extrabold text-slate-900 dark:text-white">
+                  {formatCurrency(refundTotals.originalAmount)}
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-amber-50 p-3 dark:bg-amber-950/30">
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                  Total refunded
+                </p>
+                <p className="mt-1 text-base font-extrabold text-amber-800 dark:text-amber-300">
+                  {formatCurrency(refundTotals.totalRefunded)}
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-teal-50 p-3 dark:bg-teal-950/30">
+                <p className="text-xs font-medium text-teal-700 dark:text-teal-400">
+                  Remaining refundable
+                </p>
+                <p className="mt-1 text-base font-extrabold text-teal-800 dark:text-teal-300">
+                  {formatCurrency(refundTotals.remainingRefundable)}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Refund history */}
+          <section className="mt-5 rounded-2xl border border-slate-200 p-4 dark:border-slate-800 sm:p-5">
+            <div className="flex items-center gap-2">
+              <History
+                size={18}
+                className="text-slate-600 dark:text-slate-300"
+              />
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Refund history
+              </h3>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {refunds.length}
+              </span>
+            </div>
+
+            {refunds.length === 0 ? (
+              <p className="mt-4 rounded-xl bg-slate-50 px-3 py-4 text-center text-sm text-slate-500 dark:bg-slate-800/50 dark:text-slate-400">
+                No refunds have been processed for this payment.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-3">
+                {refunds.map((refund) => (
+                  <article
+                    key={refund.id}
+                    className="rounded-xl border border-slate-200 p-3 dark:border-slate-700"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                        {formatCurrency(refund.amount)}
+                      </p>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {formatDate(refund.createdAt, true)}
+                      </span>
+                    </div>
+
+                    <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-300">
+                      {refund.reason}
+                    </p>
+
+                    <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                      Processed by:{" "}
+                      {refund.processedBy?.name ||
+                        refund.processedBy?.email ||
+                        "Administrator"}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Process refund */}
+          {canRefund && (
+            <section className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-900/50 dark:bg-amber-950/20 sm:p-5">
+              <div className="flex items-center gap-2">
+                <RotateCcw
+                  size={18}
+                  className="text-amber-700 dark:text-amber-400"
+                />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Process a refund
+                </h3>
+              </div>
+
+              <p className="mt-2 text-xs leading-5 text-slate-600 dark:text-slate-400">
+                You can refund the full remaining balance or enter a smaller
+                amount for a partial refund. Previously refunded amounts cannot
+                be refunded again.
+              </p>
+
+              <form onSubmit={handleRefund} className="mt-4 space-y-4">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleRefundModeChange("FULL")}
+                    disabled={refunding}
+                    className={`rounded-xl border px-3 py-2.5 text-sm font-bold transition ${
+                      refundMode === "FULL"
+                        ? "border-teal-600 bg-teal-600 text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-teal-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                    }`}
+                  >
+                    Full refund
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleRefundModeChange("PARTIAL")}
+                    disabled={refunding}
+                    className={`rounded-xl border px-3 py-2.5 text-sm font-bold transition ${
+                      refundMode === "PARTIAL"
+                        ? "border-teal-600 bg-teal-600 text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-teal-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                    }`}
+                  >
+                    Partial refund
+                  </button>
+                </div>
+
+                <Field label="Refund amount (PKR)">
+                  <input
+                    type="number"
+                    min="0.01"
+                    max={refundTotals.remainingRefundable}
+                    step="0.01"
+                    value={refundAmount}
+                    onChange={(event) => setRefundAmount(event.target.value)}
+                    className={inputClass}
+                    placeholder="Enter refund amount"
+                    disabled={refunding || refundMode === "FULL"}
+                    required
+                  />
+                  <span className="mt-1.5 block text-xs text-slate-500 dark:text-slate-400">
+                    Maximum refundable amount:{" "}
+                    {formatCurrency(refundTotals.remainingRefundable)}
+                  </span>
+                </Field>
+
+                <Field label="Refund reason">
+                  <textarea
+                    rows={3}
+                    maxLength={500}
+                    minLength={3}
+                    value={refundReason}
+                    onChange={(event) => setRefundReason(event.target.value)}
+                    className={inputClass}
+                    placeholder="Explain why this refund is being processed..."
+                    disabled={refunding}
+                    required
+                  />
+                </Field>
+
+                <div className="rounded-xl border border-amber-200 bg-white/70 p-3 text-xs leading-relaxed text-amber-800 dark:border-amber-900/50 dark:bg-slate-900/60 dark:text-amber-300">
+                  Refund processing updates the payment and recalculates the
+                  related order's payment status. Make sure the refund has
+                  actually been handled through your payment method before
+                  recording it here.
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={
+                    refunding ||
+                    !refundAmount ||
+                    Number(refundAmount) <= 0 ||
+                    !refundReason.trim()
+                  }
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {refunding ? (
+                    <LoaderCircle size={17} className="animate-spin" />
+                  ) : (
+                    <RotateCcw size={16} />
+                  )}
+                  {refunding ? "Processing refund..." : "Process refund"}
+                </button>
+              </form>
+            </section>
+          )}
+
+          {!canRefund && payment.status === "REFUNDED" && (
+            <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300">
+              This payment has been fully refunded. No additional refunds are
+              available.
+            </div>
+          )}
+
+          {/* Payment status review */}
           <section className="mt-5 rounded-2xl border border-teal-100 bg-teal-50/70 p-4 dark:border-teal-900/50 dark:bg-teal-950/20 sm:p-5">
             <div className="flex items-center gap-2">
               <CheckCircle2
@@ -589,8 +901,11 @@ export default function PaymentManagementPage() {
   ).length;
 
   const currentPaidAmount = payments
-    .filter((payment) => payment.status === "PAID")
-    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+    .filter((payment) => ["PAID", "PARTIALLY_PAID"].includes(payment.status))
+    .reduce((sum, payment) => {
+      const { totalRefunded } = getRefundTotals(payment);
+      return sum + Math.max(0, Number(payment.amount || 0) - totalRefunded);
+    }, 0);
 
   return (
     <DashboardLayout>
@@ -607,8 +922,8 @@ export default function PaymentManagementPage() {
             </h1>
 
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">
-              Review customer payments, verify transaction details, and manage
-              payment statuses.
+              Review customer payments, verify transaction details, manage
+              payment statuses, and process full or partial refunds.
             </p>
           </div>
 
@@ -639,7 +954,7 @@ export default function PaymentManagementPage() {
           />
 
           <SummaryCard
-            label="Confirmed amount (current page)"
+            label="Net confirmed amount (current page)"
             value={formatCurrency(currentPaidAmount)}
             icon={CheckCircle2}
             tone="blue"
@@ -804,6 +1119,15 @@ export default function PaymentManagementPage() {
 
                         <td className="px-5 py-4 text-sm font-bold text-slate-900 dark:text-white">
                           {formatCurrency(payment.amount)}
+                          {Number(payment.amount) !==
+                            getRefundTotals(payment).remainingRefundable && (
+                            <p className="mt-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                              Net:{" "}
+                              {formatCurrency(
+                                getRefundTotals(payment).remainingRefundable,
+                              )}
+                            </p>
+                          )}
                         </td>
 
                         <td className="px-5 py-4">
@@ -842,9 +1166,19 @@ export default function PaymentManagementPage() {
                         </p>
                       </div>
 
-                      <p className="shrink-0 text-sm font-extrabold text-slate-900 dark:text-white">
-                        {formatCurrency(payment.amount)}
-                      </p>
+                      <div className="shrink-0 text-right">
+                        <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                          {formatCurrency(payment.amount)}
+                        </p>
+                        {getRefundTotals(payment).totalRefunded > 0 && (
+                          <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
+                            Refunded{" "}
+                            {formatCurrency(
+                              getRefundTotals(payment).totalRefunded,
+                            )}
+                          </p>
+                        )}
+                      </div>
                     </div>
 
                     <div className="mt-3 flex flex-wrap items-center gap-2">

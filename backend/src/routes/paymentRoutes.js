@@ -6,6 +6,7 @@ import {
   getCustomerPaymentById,
   getAllPayments,
   updatePaymentStatus,
+  processPaymentRefund,
 } from "../controllers/paymentController.js";
 
 import { requireAuth, requireRole } from "../middleware/authMiddleware.js";
@@ -17,13 +18,17 @@ import {
   paymentIdSchema,
   adminPaymentsQuerySchema,
   updatePaymentStatusSchema,
+  processPaymentRefundSchema,
 } from "../validators/paymentValidators.js";
 
 const router = Router();
 
 router.use(requireAuth);
 
-// Customer payment routes
+// ==========================================
+// CUSTOMER PAYMENT ROUTES
+// ==========================================
+
 router.post(
   "/",
   requireRole("CUSTOMER"),
@@ -40,7 +45,10 @@ router.get(
   getCustomerPaymentById,
 );
 
-// Admin payment routes
+// ==========================================
+// ADMIN PAYMENT ROUTES
+// ==========================================
+
 router.get(
   "/admin",
   requireRole("ADMIN"),
@@ -53,6 +61,13 @@ router.patch(
   requireRole("ADMIN"),
   validate(updatePaymentStatusSchema),
   updatePaymentStatus,
+);
+
+router.post(
+  "/admin/:paymentId/refunds",
+  requireRole("ADMIN"),
+  validate(processPaymentRefundSchema),
+  processPaymentRefund,
 );
 
 export default router;

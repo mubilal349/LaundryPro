@@ -13,7 +13,9 @@ const sendError = (res, error, fallbackMessage) => {
           message.includes("cancelled") ||
           message.includes("transition") ||
           message.includes("cannot") ||
-          message.includes("must be")
+          message.includes("must be") ||
+          message.includes("refund") ||
+          message.includes("Refund")
         ? 400
         : 500);
 
@@ -22,6 +24,10 @@ const sendError = (res, error, fallbackMessage) => {
     message: statusCode >= 500 ? fallbackMessage : message,
   });
 };
+
+// ==========================================
+// CUSTOMER PAYMENTS
+// ==========================================
 
 export const createCustomerPayment = async (req, res) => {
   try {
@@ -85,6 +91,10 @@ export const getCustomerPaymentById = async (req, res) => {
   }
 };
 
+// ==========================================
+// ADMIN PAYMENTS
+// ==========================================
+
 export const getAllPayments = async (req, res) => {
   try {
     const { status, method, page, limit } = req.validated.query;
@@ -124,5 +134,35 @@ export const updatePaymentStatus = async (req, res) => {
     });
   } catch (error) {
     return sendError(res, error, "Failed to update payment status.");
+  }
+};
+
+// ==========================================
+// ADMIN PAYMENT REFUNDS
+// ==========================================
+
+export const processPaymentRefund = async (req, res) => {
+  try {
+    const { paymentId } = req.validated.params;
+    const { amount, reason } = req.validated.body;
+
+    const result = await paymentService.processPaymentRefund(
+      paymentId,
+      req.user.id,
+      {
+        amount,
+        reason,
+      },
+    );
+
+    return res.status(201).json({
+      success: true,
+      message: result.refundSummary.fullyRefunded
+        ? "Full payment refund processed successfully."
+        : "Partial payment refund processed successfully.",
+      data: result,
+    });
+  } catch (error) {
+    return sendError(res, error, "Failed to process payment refund.");
   }
 };

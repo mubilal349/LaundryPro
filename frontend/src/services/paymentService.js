@@ -1,26 +1,21 @@
 import apiClient from "./api/apiClient";
 
 export const paymentService = {
-  // Customer: submit a payment record for an order.
   createPayment: async (paymentData) => {
     const response = await apiClient.post("/payments", paymentData);
     return response?.data?.payment ?? null;
   },
 
-  // Customer: retrieve payment history.
   getMyPayments: async () => {
     const response = await apiClient.get("/payments/my-payments");
     return response?.data?.payments ?? [];
   },
 
-  // Customer: retrieve one payment.
   getMyPaymentById: async (paymentId) => {
     const response = await apiClient.get(`/payments/my-payments/${paymentId}`);
-
     return response?.data?.payment ?? null;
   },
 
-  // Admin: retrieve payments with optional filters and pagination.
   getAdminPayments: async (filters = {}) => {
     const params = new URLSearchParams();
 
@@ -47,7 +42,6 @@ export const paymentService = {
     };
   },
 
-  // Admin: approve, partially approve, fail, or refund a payment.
   updatePaymentStatus: async (paymentId, updateData) => {
     const response = await apiClient.patch(
       `/payments/admin/${paymentId}/status`,
@@ -57,6 +51,20 @@ export const paymentService = {
     return {
       payment: response?.data?.payment ?? null,
       orderPaymentStatus: response?.data?.orderPaymentStatus ?? null,
+    };
+  },
+
+  processPaymentRefund: async (paymentId, refundData) => {
+    const response = await apiClient.post(
+      `/payments/admin/${paymentId}/refunds`,
+      refundData,
+    );
+
+    return {
+      payment: response?.data?.payment ?? null,
+      refund: response?.data?.refund ?? null,
+      orderPaymentStatus: response?.data?.orderPaymentStatus ?? null,
+      refundSummary: response?.data?.refundSummary ?? null,
     };
   },
 };

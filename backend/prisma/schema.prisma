@@ -88,6 +88,7 @@ model User {
   fulfillmentAssignmentsMade FulfillmentAssignment[] @relation("FulfillmentAssignmentActor")
   statusChanges              OrderStatusHistory[]
   notifications              Notification[]
+  paymentRefundsProcessed    PaymentRefund[]         @relation("PaymentRefundProcessor")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -328,7 +329,8 @@ model Payment {
   paidAt        DateTime?
   notes         String?
 
-  order LaundryOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  order   LaundryOrder    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  refunds PaymentRefund[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -337,6 +339,31 @@ model Payment {
   @@index([status])
   @@index([method])
   @@map("payments")
+}
+
+// ==========================================
+// PAYMENT REFUND HISTORY
+// ==========================================
+
+model PaymentRefund {
+  id String @id @default(cuid())
+
+  paymentId     String
+  processedById String
+
+  amount Decimal @db.Decimal(10, 2)
+  reason String
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  processedBy User @relation("PaymentRefundProcessor", fields: [processedById], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+
+  @@index([paymentId])
+  @@index([processedById])
+  @@index([createdAt])
+  @@map("payment_refunds")
 }
 
 // ==========================================
