@@ -7,6 +7,7 @@ import {
   ClipboardList,
   Clock3,
   Filter,
+  History,
   LoaderCircle,
   MapPin,
   Package,
@@ -15,6 +16,7 @@ import {
   Search,
   Truck,
   UserRound,
+  X,
   XCircle,
 } from "lucide-react";
 
@@ -54,6 +56,7 @@ const STATUS_CONFIG = {
 };
 
 const CLOSED_STATUSES = ["COMPLETED", "FAILED", "CANCELLED"];
+const PROGRESS_STATUSES = ["SCHEDULED", "ASSIGNED", "IN_TRANSIT", "COMPLETED"];
 
 const normalizeStatus = (status) => String(status || "UNKNOWN").toUpperCase();
 
@@ -73,6 +76,31 @@ const formatDate = (date) => {
     hour: "numeric",
     minute: "2-digit",
   }).format(parsed);
+};
+
+const formatDateOnly = (date) => {
+  if (!date) return "Not available";
+
+  const parsed = new Date(date);
+
+  if (Number.isNaN(parsed.getTime())) return "Not available";
+
+  return new Intl.DateTimeFormat("en", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(parsed);
+};
+
+const getPersonName = (person) => {
+  if (!person) return "Unknown";
+
+  const name = [person.firstName, person.lastName]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+
+  return name || person.name || person.email || "Unknown";
 };
 
 const getCustomerName = (customer) => {
@@ -125,6 +153,8 @@ const getTaskAction = (status) => {
   return null;
 };
 
+const getProgressIndex = (status) => PROGRESS_STATUSES.indexOf(status);
+
 function StatusBadge({ status }) {
   const config = STATUS_CONFIG[status] || {
     label: status.replaceAll("_", " "),
@@ -149,16 +179,13 @@ function SummaryCard({ title, value, description, icon: Icon, color }) {
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
             {title}
           </p>
-
           <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
             {value.toLocaleString("en")}
           </p>
-
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {description}
           </p>
         </div>
-
         <div
           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${color}`}
         >
@@ -169,7 +196,362 @@ function SummaryCard({ title, value, description, icon: Icon, color }) {
   );
 }
 
-function TaskCard({ task, updating, onUpdate }) {
+function DetailRow({ label, value }) {
+  return (
+    <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4">
+      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+        {label}
+      </span>
+      <span className="break-words text-sm font-medium text-slate-800 dark:text-slate-200 sm:text-right">
+        {value || "Not available"}
+      </span>
+    </div>
+  );
+}
+
+function TaskProgress({ status }) {
+  const currentIndex = getProgressIndex(status);
+
+  if (["FAILED", "CANCELLED"].includes(status)) {
+    return (
+      <div className="rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-900/50 dark:bg-red-950/20">
+        <div className="flex items-center gap-2 text-sm font-semibold text-red-700 dark:text-red-400">
+          <XCircle size={17} />
+          Task {status.toLowerCase()}
+        </div>
+        <p className="mt-1 text-xs text-red-600 dark:text-red-400/80">
+          This task is closed and cannot be progressed further.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+        Task Progress
+      </h3>
+      <div className="mt-4 grid grid-cols-4 gap-2">
+        {PROGRESS_STATUSES.map((step, index) => {
+          const complete = currentIndex >= index;
+          const active = currentIndex === index;
+
+          return (
+            <div key={step} className="min-w-0 text-center">
+              <div
+                className={`mx-auto flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
+                  complete
+                    ? "bg-teal-600 text-white"
+                    : "bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500"
+                }`}
+              >
+                {complete ? <CheckCircle2 size={15} /> : index + 1}
+              </div>
+              <p
+                className={`mt-2 text-[10px] font-semibold leading-tight sm:text-xs ${
+                  active
+                    ? "text-teal-700 dark:text-teal-400"
+                    : complete
+                      ? "text-slate-700 dark:text-slate-300"
+                      : "text-slate-400 dark:text-slate-500"
+                }`}
+              >
+                {step.replaceAll("_", " ")}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+        This progress indicator reflects the task's current status. It is not a
+        timestamped status-change history.
+      </p>
+    </div>
+  );
+}
+
+function AssignmentHistory({ assignments = [] }) {
+  if (!assignments.length) {
+    return (
+      <div className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+        No assignment history is available for this task.
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {assignments.map((assignment) => {
+        const staffName = getPersonName(assignment.staff);
+        const assignedByName = getPersonName(assignment.assignedBy);
+        const active = !assignment.endedAt;
+
+        return (
+          <div
+            key={assignment.id}
+            className="rounded-xl border border-slate-200 p-4 dark:border-slate-700"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                {staffName}
+              </p>
+              <span
+                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                  active
+                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
+                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                }`}
+              >
+                {active ? "Current assignment" : "Previous assignment"}
+              </span>
+            </div>
+
+            <div className="mt-3 space-y-2">
+              <DetailRow
+                label="Assigned by"
+                value={
+                  assignment.assignedBy
+                    ? assignedByName
+                    : "Administrator not recorded"
+                }
+              />
+              <DetailRow
+                label="Assigned on"
+                value={formatDate(assignment.assignedAt)}
+              />
+              {assignment.endedAt && (
+                <DetailRow
+                  label="Assignment ended"
+                  value={formatDate(assignment.endedAt)}
+                />
+              )}
+              {assignment.reason && (
+                <div className="border-t border-slate-100 pt-2 dark:border-slate-800">
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    Assignment reason
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300">
+                    {assignment.reason}
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function TaskDetailsModal({ task, onClose }) {
+  if (!task) return null;
+
+  const status = normalizeStatus(task.status);
+  const order = task.order || {};
+  const customer = order.customer || {};
+  const isPickup = String(task.type || "").toUpperCase() === "PICKUP";
+  const address = task.address || order.address;
+  const assignedStaff = task.assignedStaff;
+  const assignments = Array.isArray(task.assignmentHistory)
+    ? task.assignmentHistory
+    : [];
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="task-details-title"
+        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-white shadow-2xl dark:bg-slate-900 sm:rounded-2xl"
+      >
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 dark:border-slate-800 dark:bg-slate-900 sm:px-6">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wider text-teal-600 dark:text-teal-400">
+              {isPickup ? "Pickup task" : "Delivery task"}
+            </p>
+            <h2
+              id="task-details-title"
+              className="mt-1 break-all text-lg font-extrabold text-slate-900 dark:text-white"
+            >
+              {order.orderNumber || "Order details"}
+            </h2>
+            <div className="mt-2">
+              <StatusBadge status={status} />
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close task details"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+          >
+            <X size={19} />
+          </button>
+        </div>
+
+        <div className="space-y-6 p-5 sm:p-6">
+          <TaskProgress status={status} />
+
+          <section>
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+              <ClipboardList
+                size={17}
+                className="text-teal-600 dark:text-teal-400"
+              />
+              Order information
+            </h3>
+            <div className="space-y-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50">
+              <DetailRow label="Order number" value={order.orderNumber} />
+              <DetailRow
+                label="Order status"
+                value={order.status?.replaceAll("_", " ")}
+              />
+              <DetailRow
+                label="Payment status"
+                value={order.paymentStatus?.replaceAll("_", " ")}
+              />
+              <DetailRow
+                label="Order total"
+                value={
+                  order.total !== null && order.total !== undefined
+                    ? `PKR ${Number(order.total).toLocaleString("en-PK")}`
+                    : "Not available"
+                }
+              />
+            </div>
+          </section>
+
+          <section>
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+              <UserRound
+                size={17}
+                className="text-teal-600 dark:text-teal-400"
+              />
+              Customer information
+            </h3>
+            <div className="space-y-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50">
+              <DetailRow label="Customer" value={getCustomerName(customer)} />
+              <DetailRow label="Email" value={customer.email} />
+              <DetailRow
+                label="Phone"
+                value={
+                  customer.phone ||
+                  customer.phoneNumber ||
+                  "Phone number not included in task response"
+                }
+              />
+            </div>
+          </section>
+
+          <section>
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+              <MapPin size={17} className="text-teal-600 dark:text-teal-400" />
+              {isPickup ? "Pickup address" : "Delivery address"}
+            </h3>
+            <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50">
+              <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                {getAddressText(address)}
+              </p>
+            </div>
+          </section>
+
+          <section>
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+              <CalendarDays
+                size={17}
+                className="text-teal-600 dark:text-teal-400"
+              />
+              Schedule and task details
+            </h3>
+            <div className="space-y-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50">
+              <DetailRow
+                label="Task type"
+                value={isPickup ? "Pickup" : "Delivery"}
+              />
+              <DetailRow
+                label="Scheduled for"
+                value={formatDate(task.scheduledAt)}
+              />
+              <DetailRow
+                label="Created on"
+                value={formatDate(task.createdAt)}
+              />
+              <DetailRow
+                label="Last updated"
+                value={formatDate(task.updatedAt)}
+              />
+              <DetailRow
+                label="Completed on"
+                value={
+                  task.completedAt
+                    ? formatDate(task.completedAt)
+                    : "Not completed"
+                }
+              />
+              <DetailRow label="Task ID" value={task.id} />
+            </div>
+            {task.notes && (
+              <div className="mt-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+                <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                  Task notes
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                  {task.notes}
+                </p>
+              </div>
+            )}
+          </section>
+
+          <section>
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+              <UserRound
+                size={17}
+                className="text-teal-600 dark:text-teal-400"
+              />
+              Current staff assignment
+            </h3>
+            <div className="space-y-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50">
+              <DetailRow
+                label="Assigned staff"
+                value={
+                  assignedStaff
+                    ? getPersonName(assignedStaff)
+                    : "No current staff assigned"
+                }
+              />
+              <DetailRow label="Staff email" value={assignedStaff?.email} />
+            </div>
+          </section>
+
+          <section>
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+              <History size={17} className="text-teal-600 dark:text-teal-400" />
+              Assignment history
+            </h3>
+            <AssignmentHistory assignments={assignments} />
+          </section>
+        </div>
+
+        <div className="sticky bottom-0 border-t border-slate-200 bg-white px-5 py-4 dark:border-slate-800 dark:bg-slate-900 sm:px-6">
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            Close details
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function TaskCard({ task, updating, onUpdate, onViewDetails }) {
   const status = normalizeStatus(task.status);
   const action = getTaskAction(status);
   const ActionIcon = action?.icon;
@@ -178,7 +560,6 @@ function TaskCard({ task, updating, onUpdate }) {
   const customer = order.customer;
   const address = task.address || order.address;
   const phone = customer?.phone || customer?.phoneNumber;
-
   const isPickup = String(task.type || "").toUpperCase() === "PICKUP";
 
   return (
@@ -188,23 +569,19 @@ function TaskCard({ task, updating, onUpdate }) {
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400">
             {isPickup ? <Package size={21} /> : <Truck size={21} />}
           </div>
-
           <div className="min-w-0">
             <h3 className="break-all text-sm font-bold text-slate-900 dark:text-white">
               {order.orderNumber || "Order"}
             </h3>
-
             <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <UserRound size={13} />
               <span>{getCustomerName(customer)}</span>
             </p>
-
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                 {isPickup ? <Package size={12} /> : <Truck size={12} />}
                 {isPickup ? "Pickup" : "Delivery"}
               </span>
-
               <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
                 <CalendarDays size={13} />
                 {formatDate(task.scheduledAt)}
@@ -212,33 +589,27 @@ function TaskCard({ task, updating, onUpdate }) {
             </div>
           </div>
         </div>
-
         <StatusBadge status={status} />
       </div>
 
       <div className="mt-5 grid gap-4 border-t border-slate-100 pt-4 dark:border-slate-800 sm:grid-cols-2">
         <div className="flex items-start gap-2">
           <MapPin size={16} className="mt-0.5 shrink-0 text-teal-600" />
-
           <div className="min-w-0">
             <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
               {isPickup ? "Pickup Address" : "Delivery Address"}
             </p>
-
             <p className="mt-1 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
               {getAddressText(address)}
             </p>
           </div>
         </div>
-
         <div className="flex items-start gap-2">
           <Phone size={15} className="mt-0.5 shrink-0 text-teal-600" />
-
           <div className="min-w-0">
             <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
               Customer Contact
             </p>
-
             <p className="mt-1 break-all text-sm text-slate-500 dark:text-slate-400">
               {phone || "Phone number unavailable"}
             </p>
@@ -251,7 +622,6 @@ function TaskCard({ task, updating, onUpdate }) {
           <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
             Task Notes
           </p>
-
           <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-500 dark:text-slate-400">
             {task.notes}
           </p>
@@ -262,32 +632,40 @@ function TaskCard({ task, updating, onUpdate }) {
         <span className="text-xs text-slate-400 dark:text-slate-500">
           Task ID: {task.id ? task.id.slice(0, 8) : "Unavailable"}
         </span>
-
-        {action ? (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => onUpdate(task, action)}
-            disabled={updating}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={() => onViewDetails(task)}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-700 dark:border-slate-700 dark:text-slate-200 dark:hover:border-teal-800 dark:hover:bg-teal-900/20 dark:hover:text-teal-400"
           >
-            {updating ? (
-              <LoaderCircle size={16} className="animate-spin" />
-            ) : (
-              <ActionIcon size={16} />
-            )}
-
-            {updating ? "Updating..." : action.label}
+            <ClipboardList size={15} />
+            View Details
           </button>
-        ) : CLOSED_STATUSES.includes(status) ? (
-          <span className="inline-flex items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-            <CheckCircle2 size={15} />
-            Task closed
-          </span>
-        ) : (
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            No action available
-          </span>
-        )}
+          {action ? (
+            <button
+              type="button"
+              onClick={() => onUpdate(task, action)}
+              disabled={updating}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {updating ? (
+                <LoaderCircle size={16} className="animate-spin" />
+              ) : (
+                <ActionIcon size={16} />
+              )}
+              {updating ? "Updating..." : action.label}
+            </button>
+          ) : CLOSED_STATUSES.includes(status) ? (
+            <span className="inline-flex items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 size={15} />
+              Task closed
+            </span>
+          ) : (
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              No action available
+            </span>
+          )}
+        </div>
       </div>
     </article>
   );
@@ -299,6 +677,7 @@ export default function AssignedTasksPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [updatingTaskId, setUpdatingTaskId] = useState(null);
+  const [selectedTask, setSelectedTask] = useState(null);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -316,10 +695,6 @@ export default function AssignedTasksPage() {
 
       const response = await fulfillmentService.getMyTasks();
       setTasks(Array.isArray(response) ? response : []);
-
-      if (showToast) {
-        toast.success("Assigned tasks refreshed.");
-      }
     } catch (requestError) {
       const message =
         requestError.message || "Unable to load your assigned tasks.";
@@ -338,6 +713,18 @@ export default function AssignedTasksPage() {
   useEffect(() => {
     fetchTasks();
   }, [fetchTasks]);
+
+  useEffect(() => {
+    if (!selectedTask) return;
+
+    const updatedTask = tasks.find((task) => task.id === selectedTask.id);
+
+    if (updatedTask) {
+      setSelectedTask(updatedTask);
+    } else {
+      setSelectedTask(null);
+    }
+  }, [tasks, selectedTask?.id]);
 
   const statistics = useMemo(() => {
     const statuses = tasks.map((task) => normalizeStatus(task.status));
@@ -376,7 +763,6 @@ export default function AssignedTasksPage() {
           String(customer.phone || customer.phoneNumber || "").includes(query);
 
         const matchesStatus = statusFilter === "ALL" || status === statusFilter;
-
         const matchesType = typeFilter === "ALL" || type === typeFilter;
 
         return matchesSearch && matchesStatus && matchesType;
@@ -431,7 +817,6 @@ export default function AssignedTasksPage() {
                 My Assigned Tasks
               </h1>
             </div>
-
             <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
               Manage your assigned pickups and deliveries, and keep task
               progress up to date.
@@ -568,7 +953,6 @@ export default function AssignedTasksPage() {
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               Assigned Task List
             </h2>
-
             <span className="text-xs text-slate-500 dark:text-slate-400">
               Earliest scheduled first
             </span>
@@ -589,19 +973,16 @@ export default function AssignedTasksPage() {
                 size={34}
                 className="mx-auto text-slate-400 dark:text-slate-500"
               />
-
               <h3 className="mt-4 text-base font-bold text-slate-900 dark:text-white">
                 {tasks.length === 0
                   ? "No tasks assigned yet"
                   : "No matching tasks found"}
               </h3>
-
               <p className="mx-auto mt-2 max-w-md text-sm text-slate-500 dark:text-slate-400">
                 {tasks.length === 0
                   ? "Your assigned pickup and delivery tasks will appear here when an administrator assigns them."
                   : "Try changing your search or filters to find the task you need."}
               </p>
-
               {tasks.length > 0 && (
                 <button
                   type="button"
@@ -620,12 +1001,18 @@ export default function AssignedTasksPage() {
                   task={task}
                   updating={updatingTaskId === task.id}
                   onUpdate={handleStatusUpdate}
+                  onViewDetails={setSelectedTask}
                 />
               ))}
             </div>
           )}
         </section>
       </div>
+
+      <TaskDetailsModal
+        task={selectedTask}
+        onClose={() => setSelectedTask(null)}
+      />
     </DashboardLayout>
   );
 }
