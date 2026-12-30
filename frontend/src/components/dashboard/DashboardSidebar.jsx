@@ -108,10 +108,11 @@ const navigation = [
     customerOnly: true,
   },
   {
-    label: "Schedule Pickup",
-    path: "/schedule-pickup",
+    label: "My Schedule",
+    path: "/staff/schedule",
     icon: CalendarDays,
-    enabled: false,
+    enabled: true,
+    staffOnly: true,
   },
   {
     label: "My Addresses",
@@ -139,7 +140,7 @@ const sections = {
   "/orders/create": "Orders",
   "/orders": "Orders",
   "/payments": "Orders",
-  "/schedule-pickup": "Orders",
+  "/staff/schedule": "Orders",
   "/addresses": "Account",
   "/profile": "Account",
 };
