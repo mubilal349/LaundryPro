@@ -14,8 +14,10 @@ const getErrorStatus = (message = "") => {
     message.includes("cannot be") ||
     message.includes("only update") ||
     message.includes("already finalized") ||
+    message.includes("already assigned") ||
     message.includes("does not belong") ||
-    message.includes("cancelled order")
+    message.includes("cancelled order") ||
+    message.includes("Invalid fulfillment status transition")
   ) {
     return 400;
   }
@@ -142,11 +144,13 @@ export const createFulfillment = async (req, res) => {
 export const assignStaff = async (req, res) => {
   try {
     const { fulfillmentId } = req.validated.params;
-    const { staffId } = req.validated.body;
+    const { staffId, reason } = req.validated.body;
 
     const fulfillment = await fulfillmentService.assignStaff(
       fulfillmentId,
       staffId,
+      req.user.id,
+      reason,
     );
 
     return res.status(200).json({

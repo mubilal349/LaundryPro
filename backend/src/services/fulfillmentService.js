@@ -29,6 +29,29 @@ const fulfillmentInclude = {
       role: true,
     },
   },
+  assignmentHistory: {
+    orderBy: {
+      assignedAt: "desc",
+    },
+    include: {
+      staff: {
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+        },
+      },
+      assignedBy: {
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+        },
+      },
+    },
+  },
 };
 
 const allowedFulfillmentTransitions = {
@@ -281,7 +304,7 @@ export const fulfillmentService = {
     });
   },
 
-  assignStaff: async (fulfillmentId, staffId) => {
+  assignStaff: async (fulfillmentId, staffId, assignedById, reason = null) => {
     return prisma.$transaction(async (tx) => {
       const fulfillment = await tx.orderFulfillment.findUnique({
         where: {
@@ -318,6 +341,33 @@ export const fulfillmentService = {
         );
       }
 
+      const previousStaffId = fulfillment.assignedStaffId;
+      const label = getFulfillmentLabel(fulfillment.type);
+      const assignmentReason = reason?.trim() || null;
+
+      // Close the previous active assignment, if one exists.
+      if (previousStaffId) {
+        await tx.fulfillmentAssignment.updateMany({
+          where: {
+            fulfillmentId,
+            endedAt: null,
+          },
+          data: {
+            endedAt: new Date(),
+          },
+        });
+      }
+
+      // Record the new assignment.
+      await tx.fulfillmentAssignment.create({
+        data: {
+          fulfillmentId,
+          staffId,
+          assignedById: assignedById || null,
+          reason: assignmentReason,
+        },
+      });
+
       const updated = await tx.orderFulfillment.update({
         where: {
           id: fulfillmentId,
@@ -329,10 +379,26 @@ export const fulfillmentService = {
         include: fulfillmentInclude,
       });
 
-      const label = getFulfillmentLabel(fulfillment.type);
+      // Notify the previously assigned staff member.
+      if (previousStaffId) {
+        await notifyUser(tx, previousStaffId, {
+          title: "Task Reassigned",
+          message: `Your ${label.toLowerCase()} task for order ${fulfillment.order.orderNumber} has been reassigned to another staff member.`,
+          type: "FULFILLMENT",
+          link: `/staff/tasks/${fulfillment.id}`,
+          metadata: {
+            fulfillmentId,
+            orderId: fulfillment.orderId,
+            orderNumber: fulfillment.order.orderNumber,
+            type: fulfillment.type,
+            newStaffId: staffId,
+            reason: assignmentReason,
+          },
+        });
+      }
 
       await notifyUser(tx, staffId, {
-        title: "New Task Assigned",
+        title: previousStaffId ? "Task Reassigned to You" : "New Task Assigned",
         message: `You have been assigned a ${label.toLowerCase()} task for order ${fulfillment.order.orderNumber}.`,
         type: "FULFILLMENT",
         link: `/staff/tasks/${fulfillment.id}`,
@@ -341,12 +407,15 @@ export const fulfillmentService = {
           orderId: fulfillment.orderId,
           orderNumber: fulfillment.order.orderNumber,
           type: fulfillment.type,
+          reason: assignmentReason,
         },
       });
 
       await notifyUser(tx, fulfillment.order.customerId, {
         title: `${label} Staff Assigned`,
-        message: `A staff member has been assigned to your ${label.toLowerCase()} for order ${fulfillment.order.orderNumber}.`,
+        message: previousStaffId
+          ? `The staff member assigned to your ${label.toLowerCase()} for order ${fulfillment.order.orderNumber} has been changed.`
+          : `A staff member has been assigned to your ${label.toLowerCase()} for order ${fulfillment.order.orderNumber}.`,
         type: "FULFILLMENT",
         link: `/orders/${fulfillment.orderId}`,
         metadata: {

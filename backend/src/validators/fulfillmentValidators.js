@@ -29,6 +29,8 @@ const futureDateSchema = z
 
 const notesSchema = z.string().max(1000).optional();
 
+const assignmentReasonSchema = z.string().trim().max(1000).optional();
+
 export const createFulfillmentSchema = z.object({
   body: z
     .object({
@@ -71,6 +73,7 @@ export const adminFulfillmentsQuerySchema = z.object({
 export const assignStaffSchema = z.object({
   body: z.object({
     staffId: z.string().trim().min(1).max(100),
+    reason: assignmentReasonSchema,
   }),
   params: fulfillmentIdParams,
   query: emptyQuery,

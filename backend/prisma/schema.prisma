@@ -80,12 +80,14 @@ model User {
   role     UserRole @default(CUSTOMER)
   isActive Boolean  @default(true)
 
-  addresses      Address[]
-  customerOrders LaundryOrder[]       @relation("CustomerOrders")
-  assignedOrders LaundryOrder[]       @relation("AssignedStaff")
-  fulfillments   OrderFulfillment[]   @relation("FulfillmentStaff")
-  statusChanges  OrderStatusHistory[]
-  notifications  Notification[]
+  addresses                  Address[]
+  customerOrders             LaundryOrder[]          @relation("CustomerOrders")
+  assignedOrders             LaundryOrder[]          @relation("AssignedStaff")
+  fulfillments               OrderFulfillment[]      @relation("FulfillmentStaff")
+  fulfillmentAssignments     FulfillmentAssignment[] @relation("FulfillmentAssignmentStaff")
+  fulfillmentAssignmentsMade FulfillmentAssignment[] @relation("FulfillmentAssignmentActor")
+  statusChanges              OrderStatusHistory[]
+  notifications              Notification[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -267,7 +269,8 @@ model OrderFulfillment {
   order   LaundryOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
   address Address?     @relation(fields: [addressId], references: [id], onDelete: SetNull)
 
-  assignedStaff User? @relation("FulfillmentStaff", fields: [assignedStaffId], references: [id], onDelete: SetNull)
+  assignedStaff     User?                   @relation("FulfillmentStaff", fields: [assignedStaffId], references: [id], onDelete: SetNull)
+  assignmentHistory FulfillmentAssignment[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -278,6 +281,33 @@ model OrderFulfillment {
   @@index([type, status])
   @@index([scheduledAt])
   @@map("order_fulfillments")
+}
+
+// ==========================================
+// FULFILLMENT ASSIGNMENT HISTORY
+// ==========================================
+
+model FulfillmentAssignment {
+  id            String  @id @default(cuid())
+  fulfillmentId String
+  staffId       String
+  assignedById  String?
+
+  assignedAt DateTime  @default(now())
+  endedAt    DateTime?
+  reason     String?
+
+  fulfillment OrderFulfillment @relation(fields: [fulfillmentId], references: [id], onDelete: Cascade)
+
+  staff User @relation("FulfillmentAssignmentStaff", fields: [staffId], references: [id], onDelete: Restrict)
+
+  assignedBy User? @relation("FulfillmentAssignmentActor", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@index([fulfillmentId])
+  @@index([staffId])
+  @@index([assignedById])
+  @@index([assignedAt])
+  @@map("fulfillment_assignments")
 }
 
 // ==========================================

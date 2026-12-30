@@ -6,6 +6,7 @@ import {
   getAdminStaff,
   getAdminStaffOverview,
   getAdminStaffPerformance,
+  getAdminWorkload,
 } from "../controllers/staffController.js";
 
 import { requireAuth, requireRole } from "../middleware/authMiddleware.js";
@@ -21,6 +22,9 @@ router.get("/performance", requireRole("STAFF"), getStaffPerformance);
 
 // Admin staff management endpoints
 router.get("/admin/overview", requireRole("ADMIN"), getAdminStaffOverview);
+
+// Admin staff workload
+router.get("/admin/workload", requireRole("ADMIN"), getAdminWorkload);
 
 router.get("/admin", requireRole("ADMIN"), getAdminStaff);
 

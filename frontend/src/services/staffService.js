@@ -58,4 +58,23 @@ export const staffService = {
 
     return response?.data?.performance ?? null;
   },
+
+  // Admin staff workload
+  getAdminWorkload: async () => {
+    const response = await apiClient.get("/staff/admin/workload");
+
+    return (
+      response?.data?.workload ?? {
+        staff: [],
+        summary: {
+          totalStaff: 0,
+          totalActiveTasks: 0,
+          lightWorkload: 0,
+          moderateWorkload: 0,
+          heavyWorkload: 0,
+          unassignedTasks: 0,
+        },
+      }
+    );
+  },
 };

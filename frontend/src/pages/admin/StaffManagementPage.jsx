@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "react-hot-toast";
 import {
   Activity,
+  AlertCircle,
   Award,
   CheckCircle2,
   ChevronLeft,
@@ -430,7 +431,7 @@ function StaffPerformanceModal({ staffId, onClose }) {
                           </p>
 
                           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                            {formatStatus(task.type)} ·{" "}
+                            {formatStatus(task.type)} Â·{" "}
                             {formatDateTime(
                               task.completedAt || task.scheduledAt,
                             )}
@@ -471,6 +472,7 @@ function StaffPerformanceModal({ staffId, onClose }) {
 export default function StaffManagementPage() {
   const [overview, setOverview] = useState(null);
   const [staff, setStaff] = useState([]);
+  const [workload, setWorkload] = useState(null);
 
   const [pagination, setPagination] = useState({
     page: 1,
@@ -510,6 +512,21 @@ export default function StaffManagementPage() {
         setOverview(overviewData);
         setStaff(staffData.staff);
         setPagination(staffData.pagination);
+
+        // Workload is supplementary: keep the staff directory usable if this
+        // endpoint temporarily fails.
+        try {
+          const workloadData = await staffService.getAdminWorkload();
+          setWorkload(workloadData);
+        } catch (workloadError) {
+          setWorkload(null);
+          console.error("Unable to load staff workload:", workloadError);
+          if (isRefresh) {
+            toast.error(
+              "Staff data refreshed, but workload could not be loaded.",
+            );
+          }
+        }
       } catch (err) {
         const message =
           err?.response?.data?.message ||
@@ -705,6 +722,200 @@ export default function StaffManagementPage() {
               </div>
             </section>
 
+            {/* Staff workload overview */}
+
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+              <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400">
+                    <ClipboardList size={19} />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      Staff Workload
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      Monitor active assignments and identify team members who
+                      need support.
+                    </p>
+                  </div>
+                </div>
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Active staff only
+                </span>
+              </div>
+
+              {workload ? (
+                <>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
+                      <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        Active staff
+                      </p>
+                      <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
+                        {workload.summary?.totalStaff ?? 0}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
+                      <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        Active tasks
+                      </p>
+                      <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
+                        {workload.summary?.totalActiveTasks ?? 0}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
+                      <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        Unassigned tasks
+                      </p>
+                      <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
+                        {workload.summary?.unassignedTasks ?? 0}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
+                      <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        Heavy workload
+                      </p>
+                      <p className="mt-2 text-2xl font-extrabold text-red-600 dark:text-red-400">
+                        {workload.summary?.heavyWorkload ?? 0}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="flex items-center justify-between rounded-xl bg-emerald-50 px-4 py-3 dark:bg-emerald-900/20">
+                      <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                        Light workload
+                      </span>
+                      <span className="text-lg font-extrabold text-emerald-800 dark:text-emerald-300">
+                        {workload.summary?.lightWorkload ?? 0}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between rounded-xl bg-amber-50 px-4 py-3 dark:bg-amber-900/20">
+                      <span className="text-xs font-bold text-amber-800 dark:text-amber-300">
+                        Moderate workload
+                      </span>
+                      <span className="text-lg font-extrabold text-amber-800 dark:text-amber-300">
+                        {workload.summary?.moderateWorkload ?? 0}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between rounded-xl bg-red-50 px-4 py-3 dark:bg-red-900/20">
+                      <span className="text-xs font-bold text-red-800 dark:text-red-300">
+                        Heavy workload
+                      </span>
+                      <span className="text-lg font-extrabold text-red-800 dark:text-red-300">
+                        {workload.summary?.heavyWorkload ?? 0}
+                      </span>
+                    </div>
+                  </div>
+
+                  {workload.staff?.length > 0 ? (
+                    <div className="mt-5 space-y-3">
+                      <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        Workload by staff member
+                      </h3>
+                      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                        {workload.staff.map((member) => {
+                          const counts = member.workload ?? {};
+                          const level = counts.workloadLevel ?? "LIGHT";
+                          const levelStyles = {
+                            LIGHT:
+                              "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
+                            MODERATE:
+                              "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
+                            HEAVY:
+                              "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400",
+                          };
+                          const activeCount = counts.activeTasks ?? 0;
+                          const progressWidth = Math.min(
+                            100,
+                            (activeCount / 6) * 100,
+                          );
+
+                          return (
+                            <div
+                              key={member.id}
+                              className="rounded-xl border border-slate-200 p-4 dark:border-slate-700"
+                            >
+                              <div className="flex items-center justify-between gap-3">
+                                <div className="flex min-w-0 items-center gap-3">
+                                  <StaffAvatar member={member} />
+                                  <div className="min-w-0">
+                                    <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                                      {getFullName(member)}
+                                    </p>
+                                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                                      {member.email}
+                                    </p>
+                                  </div>
+                                </div>
+                                <span
+                                  className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase ${levelStyles[level] || levelStyles.LIGHT}`}
+                                >
+                                  {formatStatus(level)}
+                                </span>
+                              </div>
+
+                              <div className="mt-4 flex items-center justify-between text-xs">
+                                <span className="font-semibold text-slate-500 dark:text-slate-400">
+                                  {activeCount} active tasks
+                                </span>
+                                <span className="font-bold text-slate-800 dark:text-slate-200">
+                                  {counts.pendingTasks ?? 0} pending ·{" "}
+                                  {counts.inProgressTasks ?? 0} in progress
+                                </span>
+                              </div>
+                              <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                                <div
+                                  className={`h-full rounded-full transition-all ${level === "HEAVY" ? "bg-red-500" : level === "MODERATE" ? "bg-amber-500" : "bg-emerald-500"}`}
+                                  style={{ width: `${progressWidth}%` }}
+                                />
+                              </div>
+                              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                <span>
+                                  {counts.completedTasks ?? 0} completed
+                                </span>
+                                <span>{counts.failedTasks ?? 0} failed</span>
+                                <span>
+                                  {counts.cancelledTasks ?? 0} cancelled
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-5 rounded-xl border border-dashed border-slate-300 py-8 text-center dark:border-slate-700">
+                      <Users size={27} className="mx-auto text-slate-400" />
+                      <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-300">
+                        No active staff members to display
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        Active staff workload will appear here when available.
+                      </p>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
+                  <AlertCircle
+                    size={18}
+                    className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400"
+                  />
+                  <div>
+                    <p className="text-sm font-bold text-amber-800 dark:text-amber-300">
+                      Workload data unavailable
+                    </p>
+                    <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                      The staff directory is still available. Use Refresh to try
+                      loading workload data again.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </section>
+
             {/* Staff directory */}
 
             <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -864,7 +1075,7 @@ export default function StaffManagementPage() {
                   <div className="flex flex-col gap-3 border-t border-slate-200 px-5 py-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       Page {pagination.page} of {pagination.totalPages}
-                      {" · "}
+                      {" Â· "}
                       {pagination.total} total staff members
                     </p>
 

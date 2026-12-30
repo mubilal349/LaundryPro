@@ -13,6 +13,12 @@ const staffProfileSelect = {
 
 const ACTIVE_TASK_STATUSES = ["SCHEDULED", "ASSIGNED", "IN_TRANSIT"];
 
+const getWorkloadLevel = (activeTasks) => {
+  if (activeTasks >= 6) return "HEAVY";
+  if (activeTasks >= 3) return "MODERATE";
+  return "LIGHT";
+};
+
 export const staffService = {
   getProfile: async (staffId) => {
     return prisma.user.findUnique({
@@ -305,6 +311,152 @@ export const staffService = {
     return {
       staff,
       ...performance,
+    };
+  },
+
+  // ADMIN: Current workload of all active staff members
+  getAdminWorkload: async () => {
+    const staffMembers = await prisma.user.findMany({
+      where: {
+        role: "STAFF",
+        isActive: true,
+      },
+      select: staffProfileSelect,
+      orderBy: {
+        firstName: "asc",
+      },
+    });
+
+    if (staffMembers.length === 0) {
+      return {
+        staff: [],
+        summary: {
+          totalStaff: 0,
+          totalActiveTasks: 0,
+          lightWorkload: 0,
+          moderateWorkload: 0,
+          heavyWorkload: 0,
+          unassignedTasks: 0,
+        },
+      };
+    }
+
+    const staffIds = staffMembers.map((member) => member.id);
+
+    const [taskGroups, unassignedTasks] = await Promise.all([
+      prisma.orderFulfillment.groupBy({
+        by: ["assignedStaffId", "status"],
+        where: {
+          assignedStaffId: {
+            in: staffIds,
+          },
+        },
+        _count: {
+          _all: true,
+        },
+      }),
+
+      prisma.orderFulfillment.count({
+        where: {
+          assignedStaffId: null,
+          status: {
+            in: ACTIVE_TASK_STATUSES,
+          },
+        },
+      }),
+    ]);
+
+    const workloadMap = new Map();
+
+    for (const member of staffMembers) {
+      workloadMap.set(member.id, {
+        totalAssigned: 0,
+        pendingTasks: 0,
+        inProgressTasks: 0,
+        completedTasks: 0,
+        failedTasks: 0,
+        cancelledTasks: 0,
+        activeTasks: 0,
+      });
+    }
+
+    for (const group of taskGroups) {
+      const counts = workloadMap.get(group.assignedStaffId);
+
+      if (!counts) continue;
+
+      const count = group._count._all;
+
+      counts.totalAssigned += count;
+
+      switch (group.status) {
+        case "SCHEDULED":
+        case "ASSIGNED":
+          counts.pendingTasks += count;
+          break;
+
+        case "IN_TRANSIT":
+          counts.inProgressTasks += count;
+          break;
+
+        case "COMPLETED":
+          counts.completedTasks += count;
+          break;
+
+        case "FAILED":
+          counts.failedTasks += count;
+          break;
+
+        case "CANCELLED":
+          counts.cancelledTasks += count;
+          break;
+
+        default:
+          break;
+      }
+    }
+
+    let totalActiveTasks = 0;
+    let lightWorkload = 0;
+    let moderateWorkload = 0;
+    let heavyWorkload = 0;
+
+    const staff = staffMembers.map((member) => {
+      const counts = workloadMap.get(member.id);
+
+      counts.activeTasks = counts.pendingTasks + counts.inProgressTasks;
+
+      const workloadLevel = getWorkloadLevel(counts.activeTasks);
+
+      totalActiveTasks += counts.activeTasks;
+
+      if (workloadLevel === "LIGHT") {
+        lightWorkload += 1;
+      } else if (workloadLevel === "MODERATE") {
+        moderateWorkload += 1;
+      } else {
+        heavyWorkload += 1;
+      }
+
+      return {
+        ...member,
+        workload: {
+          ...counts,
+          workloadLevel,
+        },
+      };
+    });
+
+    return {
+      staff,
+      summary: {
+        totalStaff: staff.length,
+        totalActiveTasks,
+        lightWorkload,
+        moderateWorkload,
+        heavyWorkload,
+        unassignedTasks,
+      },
     };
   },
 };

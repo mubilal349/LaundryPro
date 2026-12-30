@@ -90,3 +90,16 @@ export const getAdminStaffPerformance = async (req, res) => {
     },
   });
 };
+
+// ADMIN: Current workload across active staff members
+export const getAdminWorkload = async (req, res) => {
+  const workload = await staffService.getAdminWorkload();
+
+  return res.status(200).json({
+    success: true,
+    message: "Staff workload retrieved successfully.",
+    data: {
+      workload,
+    },
+  });
+};
