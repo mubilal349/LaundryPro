@@ -29,6 +29,13 @@ const navigation = [
     enabled: true,
   },
   {
+    label: "My Assigned Tasks",
+    path: "/staff/tasks",
+    icon: ClipboardList,
+    enabled: true,
+    staffOnly: true,
+  },
+  {
     label: "Reports",
     path: "/admin/reports",
     icon: BarChart3,
@@ -118,6 +125,7 @@ export default function DashboardSidebar({ isOpen, onClose }) {
   const visibleNavigation = navigation.filter((item) => {
     if (item.adminOnly) return role === "ADMIN";
     if (item.customerOnly) return role === "CUSTOMER";
+    if (item.staffOnly) return role === "STAFF";
     return true;
   });
 

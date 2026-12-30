@@ -6,17 +6,22 @@ import SignInPage from "../pages/sign-in-page/SignInPage";
 import SignUpPage from "../pages/sign-up-page/SignUp";
 import DashboardPage from "../pages/DashboardPage";
 
+// CUSTOMER ROUTES
 import OrdersPage from "../pages/customer/OrdersPage";
 import CreateOrderPage from "../pages/customer/CreateOrderPage";
 import ProfilePage from "../pages/customer/ProfilePage";
 import AddressesPage from "../pages/customer/AddressesPage";
 import PaymentsPage from "../pages/customer/PaymentsPage";
 
+// ADMIN ROUTES
 import ServiceManagementPage from "../pages/admin/ServiceManagementPage";
 import OrderManagementPage from "../pages/admin/OrderManagementPage";
 import FulfillmentManagementPage from "../pages/admin/FulfillmentManagementPage";
 import PaymentManagementPage from "../pages/admin/PaymentManagementPage";
 import ReportsPage from "../pages/admin/ReportsPage";
+
+// STAFF ROUTES
+import AssignedTasksPage from "../pages/staff/AssignedTasksPage";
 
 export default function AppRoutes() {
   return (
@@ -75,6 +80,16 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["CUSTOMER"]}>
             <PaymentsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Staff routes */}
+      <Route
+        path="/staff/tasks"
+        element={
+          <ProtectedRoute allowedRoles={["STAFF"]}>
+            <AssignedTasksPage />
           </ProtectedRoute>
         }
       />
