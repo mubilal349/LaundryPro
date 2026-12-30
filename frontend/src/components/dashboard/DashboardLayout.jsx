@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import DashboardSidebar from "./DashboardSidebar";
 import DashboardHeader from "../layout/DashboardHeader";
+import BackToTop from "../common/BackToTop";
 
 export default function DashboardLayout({ children }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -21,6 +22,8 @@ export default function DashboardLayout({ children }) {
           <div className="mx-auto w-full max-w-7xl">{children}</div>
         </main>
       </div>
+
+      <BackToTop />
     </div>
   );
 }
