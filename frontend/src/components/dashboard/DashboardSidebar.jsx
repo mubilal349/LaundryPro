@@ -16,6 +16,7 @@ import {
   PanelLeftOpen,
   CreditCard,
   BarChart3,
+  Users,
 } from "lucide-react";
 
 import BrandLogo from "../common/BrandLogo";
@@ -74,6 +75,13 @@ const navigation = [
     label: "Service Management",
     path: "/admin/services",
     icon: Settings2,
+    enabled: true,
+    adminOnly: true,
+  },
+  {
+    label: "Staff Management",
+    path: "/admin/staff",
+    icon: Users,
     enabled: true,
     adminOnly: true,
   },

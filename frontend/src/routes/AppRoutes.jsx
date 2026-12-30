@@ -19,6 +19,7 @@ import OrderManagementPage from "../pages/admin/OrderManagementPage";
 import FulfillmentManagementPage from "../pages/admin/FulfillmentManagementPage";
 import PaymentManagementPage from "../pages/admin/PaymentManagementPage";
 import ReportsPage from "../pages/admin/ReportsPage";
+import StaffManagementPage from "../pages/admin/StaffManagementPage";
 
 // STAFF ROUTES
 import AssignedTasksPage from "../pages/staff/AssignedTasksPage";
@@ -146,6 +147,15 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["ADMIN"]}>
             <FulfillmentManagementPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/admin/staff"
+        element={
+          <ProtectedRoute allowedRoles={["ADMIN"]}>
+            <StaffManagementPage />
           </ProtectedRoute>
         }
       />
