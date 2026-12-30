@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { NavLink } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -17,6 +17,7 @@ import {
   CreditCard,
   BarChart3,
   Users,
+  Check,
 } from "lucide-react";
 
 import BrandLogo from "../common/BrandLogo";
@@ -127,6 +128,23 @@ const navigation = [
     customerOnly: true,
   },
 ];
+
+// Heading that each route sits under (anything not listed is "Workspace")
+const sections = {
+  "/admin/orders": "Operations",
+  "/admin/payments": "Operations",
+  "/dashboard/fulfillments": "Operations",
+  "/admin/services": "Manage",
+  "/admin/staff": "Manage",
+  "/orders/create": "Orders",
+  "/orders": "Orders",
+  "/payments": "Orders",
+  "/schedule-pickup": "Orders",
+  "/addresses": "Account",
+  "/profile": "Account",
+};
+const sectionOf = (item) => sections[item.path] ?? "Workspace";
+
 export default function DashboardSidebar({ isOpen, onClose }) {
   const { role } = useAppAuth();
 
@@ -153,6 +171,15 @@ export default function DashboardSidebar({ isOpen, onClose }) {
       return nextState;
     });
   };
+
+  // Shared by every row, so all items have the same height and spacing
+  const itemBase = `flex h-11 shrink-0 items-center gap-3 rounded-xl px-1.5 text-sm font-semibold ${
+    isCollapsed ? "lg:justify-center lg:gap-0 lg:px-0" : ""
+  }`;
+  const hideWhenCollapsed = isCollapsed ? "lg:hidden" : "";
+
+  const iconTile =
+    "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-all duration-200";
 
   return (
     <>
@@ -221,139 +248,153 @@ export default function DashboardSidebar({ isOpen, onClose }) {
 
         {/* Navigation */}
         <div
-          className={`flex-1 overflow-y-auto px-5 pt-8 ${
-            isCollapsed ? "lg:px-3" : "lg:px-5"
+          className={`flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 ${
+            isCollapsed ? "lg:px-3" : "lg:px-4"
           }`}
         >
-          <p
-            className={`mb-4 px-3 text-xs font-bold uppercase tracking-wider text-slate-400 ${
-              isCollapsed ? "lg:hidden" : ""
-            }`}
-          >
-            Workspace
-          </p>
-
-          <nav className="space-y-1">
-            {visibleNavigation.map((item) => {
+          <nav className="flex flex-col gap-1">
+            {visibleNavigation.map((item, index) => {
               const Icon = item.icon;
+              const section = sectionOf(item);
+              const startsSection =
+                index === 0 ||
+                section !== sectionOf(visibleNavigation[index - 1]);
+
+              // Section title, or a thin divider when the sidebar is collapsed
+              const heading = startsSection && (
+                <div className={index === 0 ? "" : "mt-4"}>
+                  <p
+                    className={`mb-2 px-3 text-xs font-bold uppercase tracking-wider text-slate-400 ${hideWhenCollapsed}`}
+                  >
+                    {section}
+                  </p>
+                  {isCollapsed && index > 0 && (
+                    <div className="mx-3 mb-3 hidden border-t border-slate-200 dark:border-slate-800 lg:block" />
+                  )}
+                </div>
+              );
 
               if (!item.enabled) {
                 return (
-                  <div
-                    key={item.label}
-                    title={
-                      isCollapsed
-                        ? `${item.label} — Coming soon`
-                        : "Coming soon"
-                    }
-                    className={`flex cursor-not-allowed items-center rounded-xl py-3 text-sm font-medium text-slate-400 dark:text-slate-600 ${
-                      isCollapsed
-                        ? "lg:justify-center lg:px-0"
-                        : "justify-between px-3"
-                    }`}
-                  >
-                    <span
-                      className={`flex items-center gap-3 ${
-                        isCollapsed ? "lg:justify-center" : ""
-                      }`}
+                  <Fragment key={item.label}>
+                    {heading}
+                    <div
+                      title={
+                        isCollapsed
+                          ? `${item.label} — Coming soon`
+                          : "Coming soon"
+                      }
+                      className={`${itemBase} cursor-not-allowed text-slate-400 dark:text-slate-600`}
                     >
-                      <Icon size={19} className="shrink-0" />
-
-                      <span className={isCollapsed ? "lg:hidden" : ""}>
-                        {item.label}
+                      <span className={iconTile}>
+                        <Icon size={18} />
                       </span>
-                    </span>
-
-                    <span
-                      className={`text-[10px] font-semibold uppercase tracking-wide ${
-                        isCollapsed ? "lg:hidden" : ""
-                      }`}
-                    >
-                      Soon
-                    </span>
-                  </div>
-                );
-              }
-
-              return (
-                <NavLink
-                  key={item.path}
-                  to={item.path}
-                  end
-                  onClick={onClose}
-                  title={isCollapsed ? item.label : undefined}
-                  aria-label={item.label}
-                  className={({ isActive }) =>
-                    `group flex items-center rounded-xl py-3 text-sm font-semibold transition-all duration-200 ${
-                      isCollapsed ? "lg:justify-center lg:px-0" : "gap-3 px-3"
-                    } ${
-                      isActive
-                        ? "bg-teal-50 text-teal-700 shadow-sm dark:bg-teal-500/10 dark:text-teal-400"
-                        : "text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-white"
-                    }`
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      <Icon size={19} className="shrink-0" />
 
                       <span
-                        className={`min-w-0 flex-1 truncate ${
-                          isCollapsed ? "lg:hidden" : ""
-                        }`}
+                        className={`min-w-0 flex-1 truncate ${hideWhenCollapsed}`}
                       >
                         {item.label}
                       </span>
 
-                      {isActive && (
+                      <span
+                        className={`text-[10px] font-semibold uppercase tracking-wide ${hideWhenCollapsed}`}
+                      >
+                        Soon
+                      </span>
+                    </div>
+                  </Fragment>
+                );
+              }
+
+              return (
+                <Fragment key={item.path}>
+                  {heading}
+                  <NavLink
+                    to={item.path}
+                    end
+                    onClick={onClose}
+                    title={item.label}
+                    aria-label={item.label}
+                    className={({ isActive }) =>
+                      `group ${itemBase} outline-none transition-all duration-200 ease-out focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-400 active:scale-[0.97] motion-reduce:transform-none motion-reduce:transition-none ${
+                        isCollapsed ? "" : "hover:translate-x-1"
+                      } ${
+                        isActive
+                          ? "bg-gradient-to-r from-teal-600 to-teal-500 text-white shadow-md shadow-teal-600/25"
+                          : "text-slate-600 hover:bg-teal-50 hover:text-teal-700 active:bg-teal-100 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-teal-400 dark:active:bg-slate-800"
+                      }`
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
                         <span
-                          className={`h-2 w-2 shrink-0 rounded-full bg-teal-600 dark:bg-teal-400 ${
-                            isCollapsed ? "lg:hidden" : ""
+                          className={`${iconTile} group-hover:scale-110 motion-reduce:transform-none ${
+                            isActive
+                              ? "bg-white/20"
+                              : "bg-slate-100 group-hover:bg-white group-hover:shadow-sm dark:bg-slate-900 dark:group-hover:bg-slate-800"
                           }`}
-                        />
-                      )}
-                    </>
-                  )}
-                </NavLink>
+                        >
+                          <Icon size={18} />
+                        </span>
+
+                        <span
+                          className={`min-w-0 flex-1 truncate ${hideWhenCollapsed}`}
+                        >
+                          {item.label}
+                        </span>
+
+                        {/* Round tick on the right of the selected item */}
+                        <span
+                          aria-hidden="true"
+                          className={`flex h-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-teal-700 transition-all duration-300 motion-reduce:transition-none ${
+                            isActive
+                              ? "w-5 scale-100 opacity-100"
+                              : "w-0 scale-0 opacity-0"
+                          } ${hideWhenCollapsed}`}
+                        >
+                          <Check
+                            size={13}
+                            strokeWidth={3}
+                            className="shrink-0"
+                          />
+                        </span>
+                      </>
+                    )}
+                  </NavLink>
+                </Fragment>
               );
             })}
           </nav>
         </div>
 
         {/* Sidebar Footer */}
-        <div className={`p-5 ${isCollapsed ? "lg:p-3" : ""}`}>
+        <div
+          className={`shrink-0 border-t border-slate-100 p-4 dark:border-slate-800 ${
+            isCollapsed ? "lg:p-3" : ""
+          }`}
+        >
           <div
             title="Laundry made easy"
-            className={`rounded-2xl border border-teal-100 bg-teal-50 p-4 dark:border-teal-900/50 dark:bg-teal-950/30 ${
-              isCollapsed
-                ? "lg:flex lg:h-12 lg:items-center lg:justify-center lg:rounded-xl lg:p-0"
-                : ""
+            className={`flex items-center gap-3 rounded-2xl border border-teal-100 bg-teal-50 p-3 dark:border-teal-900/50 dark:bg-teal-950/30 ${
+              isCollapsed ? "lg:justify-center lg:p-2" : ""
             }`}
           >
-            <div
-              className={`mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-white text-teal-700 shadow-sm dark:bg-teal-900 dark:text-teal-300 ${
-                isCollapsed ? "lg:mb-0" : ""
-              }`}
-            >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-teal-700 shadow-sm dark:bg-teal-900 dark:text-teal-300">
               <Sparkles size={18} />
             </div>
 
-            <div className={isCollapsed ? "lg:hidden" : ""}>
+            <div className={hideWhenCollapsed}>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Laundry made easy
               </h3>
-
-              <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">
-                Let us take care of your laundry while you focus on what
-                matters.
+              <p className="text-xs leading-5 text-slate-600 dark:text-slate-400">
+                We handle the washing.
               </p>
             </div>
           </div>
 
           <p
-            className={`mt-5 text-center text-xs text-slate-400 dark:text-slate-600 ${
-              isCollapsed ? "lg:hidden" : ""
-            }`}
+            className={`mt-3 text-center text-xs text-slate-400 dark:text-slate-600 ${hideWhenCollapsed}`}
           >
             © {new Date().getFullYear()} LaundryPro
           </p>
