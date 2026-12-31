@@ -81,14 +81,15 @@ model User {
   isActive Boolean  @default(true)
 
   addresses                  Address[]
-  customerOrders             LaundryOrder[]          @relation("CustomerOrders")
-  assignedOrders             LaundryOrder[]          @relation("AssignedStaff")
-  fulfillments               OrderFulfillment[]      @relation("FulfillmentStaff")
-  fulfillmentAssignments     FulfillmentAssignment[] @relation("FulfillmentAssignmentStaff")
-  fulfillmentAssignmentsMade FulfillmentAssignment[] @relation("FulfillmentAssignmentActor")
+  customerOrders             LaundryOrder[]            @relation("CustomerOrders")
+  assignedOrders             LaundryOrder[]            @relation("AssignedStaff")
+  fulfillments               OrderFulfillment[]        @relation("FulfillmentStaff")
+  fulfillmentAssignments     FulfillmentAssignment[]   @relation("FulfillmentAssignmentStaff")
+  fulfillmentAssignmentsMade FulfillmentAssignment[]   @relation("FulfillmentAssignmentActor")
+  fulfillmentVerifications   FulfillmentVerification[] @relation("FulfillmentVerificationActor")
   statusChanges              OrderStatusHistory[]
   notifications              Notification[]
-  paymentRefundsProcessed    PaymentRefund[]         @relation("PaymentRefundProcessor")
+  paymentRefundsProcessed    PaymentRefund[]           @relation("PaymentRefundProcessor")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -270,8 +271,9 @@ model OrderFulfillment {
   order   LaundryOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
   address Address?     @relation(fields: [addressId], references: [id], onDelete: SetNull)
 
-  assignedStaff     User?                   @relation("FulfillmentStaff", fields: [assignedStaffId], references: [id], onDelete: SetNull)
+  assignedStaff     User?                    @relation("FulfillmentStaff", fields: [assignedStaffId], references: [id], onDelete: SetNull)
   assignmentHistory FulfillmentAssignment[]
+  verification      FulfillmentVerification?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -282,6 +284,37 @@ model OrderFulfillment {
   @@index([type, status])
   @@index([scheduledAt])
   @@map("order_fulfillments")
+}
+
+// ==========================================
+// FULFILLMENT OTP VERIFICATION
+// ==========================================
+
+model FulfillmentVerification {
+  id            String @id @default(cuid())
+  fulfillmentId String @unique
+
+  // HMAC-SHA256 hash only. Never store plaintext OTP.
+  codeHash String
+
+  expiresAt    DateTime
+  attemptCount Int      @default(0)
+  maxAttempts  Int      @default(5)
+
+  verifiedAt   DateTime?
+  verifiedById String?
+
+  fulfillment OrderFulfillment @relation(fields: [fulfillmentId], references: [id], onDelete: Cascade)
+
+  verifiedBy User? @relation("FulfillmentVerificationActor", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([expiresAt])
+  @@index([verifiedById])
+  @@index([verifiedAt])
+  @@map("fulfillment_verifications")
 }
 
 // ==========================================
