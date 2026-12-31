@@ -8,12 +8,16 @@ import {
   Clock3,
   Filter,
   History,
+  KeyRound,
   LoaderCircle,
+  LockKeyhole,
   MapPin,
   Package,
   Phone,
   RefreshCw,
   Search,
+  ShieldAlert,
+  ShieldCheck,
   Truck,
   UserRound,
   X,
@@ -59,6 +63,17 @@ const CLOSED_STATUSES = ["COMPLETED", "FAILED", "CANCELLED"];
 const PROGRESS_STATUSES = ["SCHEDULED", "ASSIGNED", "IN_TRANSIT", "COMPLETED"];
 
 const normalizeStatus = (status) => String(status || "UNKNOWN").toUpperCase();
+
+const isOtpVerified = (task) => {
+  const verification = task?.verification;
+
+  return Boolean(
+    verification?.verifiedAt &&
+    verification?.verifiedById &&
+    task?.assignedStaffId &&
+    verification.verifiedById === task.assignedStaffId,
+  );
+};
 
 const formatDate = (date) => {
   if (!date) return "Schedule unavailable";
@@ -133,7 +148,7 @@ const getAddressText = (address) => {
   );
 };
 
-const getTaskAction = (status) => {
+const getTaskAction = (status, task) => {
   if (status === "ASSIGNED") {
     return {
       label: "Start Task",
@@ -142,7 +157,7 @@ const getTaskAction = (status) => {
     };
   }
 
-  if (status === "IN_TRANSIT") {
+  if (status === "IN_TRANSIT" && isOtpVerified(task)) {
     return {
       label: "Complete Task",
       nextStatus: "COMPLETED",
@@ -343,7 +358,145 @@ function AssignmentHistory({ assignments = [] }) {
   );
 }
 
-function TaskDetailsModal({ task, onClose }) {
+function OtpVerificationPanel({ task, onVerify, verifying }) {
+  const [code, setCode] = useState("");
+
+  const verified = isOtpVerified(task);
+  const status = normalizeStatus(task.status);
+  const canVerify = ["ASSIGNED", "IN_TRANSIT"].includes(status);
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    const normalizedCode = code.trim();
+
+    if (!/^\d{6}$/.test(normalizedCode)) {
+      toast.error("Enter the customer's six-digit OTP.");
+      return;
+    }
+
+    const success = await onVerify(task.id, normalizedCode);
+
+    if (success) {
+      setCode("");
+    }
+  };
+
+  if (verified) {
+    return (
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/20">
+        <div className="flex items-start gap-3">
+          <ShieldCheck
+            size={22}
+            className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+          />
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-emerald-800 dark:text-emerald-300">
+              Customer OTP verified
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-emerald-700 dark:text-emerald-400">
+              This verification is saved successfully and is associated with the
+              currently assigned staff member.
+            </p>
+            {task.verification?.verifiedAt && (
+              <p className="mt-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                Verified on: {formatDate(task.verification.verifiedAt)}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!canVerify) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/50">
+        <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-300">
+          <ShieldAlert size={19} />
+          OTP verification unavailable
+        </div>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          OTP verification is available after the task has been assigned or
+          started.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/50 dark:bg-amber-950/20"
+    >
+      <div className="flex items-start gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400">
+          <LockKeyhole size={20} />
+        </div>
+        <div className="min-w-0">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            Customer OTP verification
+          </h3>
+          <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+            Ask the customer for the six-digit code displayed in their order
+            details. Verify it before completing this task.
+          </p>
+        </div>
+      </div>
+
+      <label
+        htmlFor={`fulfillment-otp-${task.id}`}
+        className="mt-4 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+      >
+        Enter six-digit OTP
+      </label>
+
+      <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+        <div className="relative min-w-0 flex-1">
+          <KeyRound
+            size={17}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+          />
+          <input
+            id={`fulfillment-otp-${task.id}`}
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            pattern="[0-9]{6}"
+            value={code}
+            onChange={(event) =>
+              setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+            }
+            placeholder="000000"
+            disabled={verifying}
+            className="w-full rounded-xl border border-slate-300 bg-white py-3 pl-10 pr-3 text-center text-lg font-bold tracking-[0.4em] text-slate-900 outline-none transition placeholder:tracking-[0.3em] placeholder:text-slate-300 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={verifying || code.length !== 6}
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {verifying ? (
+            <LoaderCircle size={16} className="animate-spin" />
+          ) : (
+            <ShieldCheck size={16} />
+          )}
+          {verifying ? "Verifying..." : "Verify OTP"}
+        </button>
+      </div>
+
+      <p className="mt-3 text-xs text-amber-800 dark:text-amber-400">
+        The code expires after 10 minutes. After five incorrect attempts, the
+        customer must request a new code.
+      </p>
+    </form>
+  );
+}
+
+function TaskDetailsModal({ task, onClose, onVerify, verifyingTaskId }) {
   if (!task) return null;
 
   const status = normalizeStatus(task.status);
@@ -396,6 +549,21 @@ function TaskDetailsModal({ task, onClose }) {
 
         <div className="space-y-6 p-5 sm:p-6">
           <TaskProgress status={status} />
+
+          <section>
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+              <ShieldCheck
+                size={17}
+                className="text-teal-600 dark:text-teal-400"
+              />
+              Fulfillment security
+            </h3>
+            <OtpVerificationPanel
+              task={task}
+              onVerify={onVerify}
+              verifying={verifyingTaskId === task.id}
+            />
+          </section>
 
           <section>
             <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
@@ -553,14 +721,19 @@ function TaskDetailsModal({ task, onClose }) {
 
 function TaskCard({ task, updating, onUpdate, onViewDetails }) {
   const status = normalizeStatus(task.status);
-  const action = getTaskAction(status);
-  const ActionIcon = action?.icon;
 
   const order = task.order || {};
   const customer = order.customer;
   const address = task.address || order.address;
   const phone = customer?.phone || customer?.phoneNumber;
   const isPickup = String(task.type || "").toUpperCase() === "PICKUP";
+
+  const verified = isOtpVerified(task);
+  const needsOtp = status === "IN_TRANSIT" && !verified;
+
+  // Do not expose the completion action until OTP verification succeeds.
+  const action = needsOtp ? null : getTaskAction(status, task);
+  const ActionIcon = action?.icon;
 
   return (
     <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md dark:border-slate-800 dark:bg-slate-900 sm:p-6">
@@ -628,6 +801,50 @@ function TaskCard({ task, updating, onUpdate, onViewDetails }) {
         </div>
       )}
 
+      {status === "IN_TRANSIT" && (
+        <div
+          className={`mt-4 flex items-start gap-2 rounded-xl border p-3 ${
+            verified
+              ? "border-emerald-200 bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20"
+              : "border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/20"
+          }`}
+        >
+          {verified ? (
+            <ShieldCheck
+              size={17}
+              className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+            />
+          ) : (
+            <LockKeyhole
+              size={17}
+              className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400"
+            />
+          )}
+          <div>
+            <p
+              className={`text-xs font-bold ${
+                verified
+                  ? "text-emerald-800 dark:text-emerald-300"
+                  : "text-amber-800 dark:text-amber-300"
+              }`}
+            >
+              {verified ? "Customer OTP verified" : "Completion locked"}
+            </p>
+            <p
+              className={`mt-1 text-xs ${
+                verified
+                  ? "text-emerald-700 dark:text-emerald-400"
+                  : "text-amber-700 dark:text-amber-400"
+              }`}
+            >
+              {verified
+                ? "You can now complete this task."
+                : "Verify the customer's six-digit OTP from task details before completing."}
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
         <span className="text-xs text-slate-400 dark:text-slate-500">
           Task ID: {task.id ? task.id.slice(0, 8) : "Unavailable"}
@@ -639,8 +856,9 @@ function TaskCard({ task, updating, onUpdate, onViewDetails }) {
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-700 dark:border-slate-700 dark:text-slate-200 dark:hover:border-teal-800 dark:hover:bg-teal-900/20 dark:hover:text-teal-400"
           >
             <ClipboardList size={15} />
-            View Details
+            {needsOtp ? "Verify Customer OTP" : "View Details"}
           </button>
+
           {action ? (
             <button
               type="button"
@@ -655,6 +873,11 @@ function TaskCard({ task, updating, onUpdate, onViewDetails }) {
               )}
               {updating ? "Updating..." : action.label}
             </button>
+          ) : needsOtp ? (
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-100 px-3 py-2.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+              <LockKeyhole size={14} />
+              OTP required
+            </span>
           ) : CLOSED_STATUSES.includes(status) ? (
             <span className="inline-flex items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">
               <CheckCircle2 size={15} />
@@ -677,6 +900,7 @@ export default function AssignedTasksPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [updatingTaskId, setUpdatingTaskId] = useState(null);
+  const [verifyingTaskId, setVerifyingTaskId] = useState(null);
   const [selectedTask, setSelectedTask] = useState(null);
 
   const [search, setSearch] = useState("");
@@ -775,8 +999,34 @@ export default function AssignedTasksPage() {
       });
   }, [tasks, search, statusFilter, typeFilter]);
 
+  const handleVerifyOtp = async (fulfillmentId, code) => {
+    if (!fulfillmentId || verifyingTaskId) return false;
+
+    try {
+      setVerifyingTaskId(fulfillmentId);
+
+      await fulfillmentService.verifyOtp(fulfillmentId, code);
+
+      toast.success("Customer OTP verified successfully.");
+
+      await fetchTasks();
+
+      return true;
+    } catch (requestError) {
+      toast.error(requestError.message || "Unable to verify customer OTP.");
+      return false;
+    } finally {
+      setVerifyingTaskId(null);
+    }
+  };
+
   const handleStatusUpdate = async (task, action) => {
     if (!task.id || updatingTaskId) return;
+
+    if (action.nextStatus === "COMPLETED" && !isOtpVerified(task)) {
+      toast.error("Verify the customer's OTP before completing this task.");
+      return;
+    }
 
     try {
       setUpdatingTaskId(task.id);
@@ -1012,6 +1262,8 @@ export default function AssignedTasksPage() {
       <TaskDetailsModal
         task={selectedTask}
         onClose={() => setSelectedTask(null)}
+        onVerify={handleVerifyOtp}
+        verifyingTaskId={verifyingTaskId}
       />
     </DashboardLayout>
   );

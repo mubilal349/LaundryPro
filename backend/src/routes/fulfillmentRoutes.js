@@ -11,6 +11,11 @@ import {
   updateFulfillmentStatus,
 } from "../controllers/fulfillmentController.js";
 
+import {
+  requestFulfillmentOtp,
+  verifyFulfillmentOtp,
+} from "../controllers/fulfillmentOtpController.js";
+
 import { requireAuth, requireRole } from "../middleware/authMiddleware.js";
 
 import { validate } from "../middleware/validateMiddleware.js";
@@ -22,6 +27,8 @@ import {
   assignStaffSchema,
   updateFulfillmentScheduleSchema,
   updateFulfillmentStatusSchema,
+  requestFulfillmentOtpSchema,
+  verifyFulfillmentOtpSchema,
 } from "../validators/fulfillmentValidators.js";
 
 const router = Router();
@@ -42,8 +49,24 @@ router.get(
   getCustomerFulfillmentById,
 );
 
+// Customer requests or regenerates their pickup/delivery OTP.
+router.post(
+  "/my-fulfillments/:fulfillmentId/otp",
+  requireRole("CUSTOMER"),
+  validate(requestFulfillmentOtpSchema),
+  requestFulfillmentOtp,
+);
+
 // Staff routes
 router.get("/staff/my-tasks", requireRole("STAFF"), getStaffFulfillments);
+
+// Assigned staff verifies the customer's OTP.
+router.post(
+  "/staff/:fulfillmentId/verify-otp",
+  requireRole("STAFF"),
+  validate(verifyFulfillmentOtpSchema),
+  verifyFulfillmentOtp,
+);
 
 router.patch(
   "/staff/:fulfillmentId/status",

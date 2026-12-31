@@ -524,6 +524,30 @@ export const fulfillmentService = {
         );
       }
 
+      // Require successful OTP verification before completing
+      // either pickup or delivery. This applies to STAFF and ADMIN.
+      if (newStatus === "COMPLETED") {
+        const verification = await tx.fulfillmentVerification.findUnique({
+          where: {
+            fulfillmentId,
+          },
+          select: {
+            verifiedAt: true,
+            verifiedById: true,
+          },
+        });
+
+        if (
+          !verification?.verifiedAt ||
+          !verification?.verifiedById ||
+          verification.verifiedById !== fulfillment.assignedStaffId
+        ) {
+          throw new Error(
+            "OTP must be verified by the currently assigned staff member before completing this fulfillment.",
+          );
+        }
+      }
+
       const updated = await tx.orderFulfillment.update({
         where: {
           id: fulfillmentId,

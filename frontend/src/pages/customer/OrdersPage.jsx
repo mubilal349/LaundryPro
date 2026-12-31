@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 import DashboardLayout from "../../components/dashboard/DashboardLayout";
+import FulfillmentOtpPanel from "../../components/customer/FulfillmentOtpPanel";
 import { orderService } from "../../services/orderService";
 
 const STATUS_CONFIG = {
@@ -587,6 +588,8 @@ function OrderDetailsModal({ order, onClose }) {
 
           <TrackingTimeline order={order} />
 
+          <FulfillmentOtpPanel fulfillments={order.fulfillments || []} />
+
           <div>
             <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <Layers3 size={17} className="text-teal-600 dark:text-teal-400" />
@@ -693,6 +696,119 @@ function OrderDetailsModal({ order, onClose }) {
   );
 }
 
+function CompactOrderTracking({ order }) {
+  const currentStatus = String(order.status || "").toUpperCase();
+  const currentIndex = STATUS_STAGE_INDEX[currentStatus];
+
+  if (currentStatus === "CANCELLED") {
+    return (
+      <div className="mt-5 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-3 dark:border-red-900/50 dark:bg-red-950/20">
+        <Ban size={17} className="shrink-0 text-red-600 dark:text-red-400" />
+        <div>
+          <p className="text-xs font-bold text-red-800 dark:text-red-300">
+            Order Cancelled
+          </p>
+          <p className="mt-0.5 text-xs text-red-700 dark:text-red-400">
+            This order is no longer being processed.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/40">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+            Order Tracking
+          </h4>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Your order progress
+          </p>
+        </div>
+        <StatusBadge status={currentStatus} />
+      </div>
+
+      <div className="overflow-x-auto pb-2">
+        <div className="flex min-w-[540px] items-start">
+          {TRACKING_STAGES.map((stage, index) => {
+            const completed =
+              currentIndex !== undefined && index < currentIndex;
+            const current = currentIndex === index;
+            const upcoming = currentIndex === undefined || index > currentIndex;
+
+            return (
+              <div
+                key={stage.key}
+                className="relative flex flex-1 flex-col items-center"
+              >
+                <div className="flex w-full items-center">
+                  {index > 0 && (
+                    <div
+                      className={`h-1 flex-1 ${
+                        completed || current
+                          ? "bg-emerald-500"
+                          : "bg-slate-200 dark:bg-slate-700"
+                      }`}
+                    />
+                  )}
+
+                  <div
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 ${
+                      completed
+                        ? "border-emerald-500 bg-emerald-500 text-white"
+                        : current
+                          ? "border-teal-600 bg-teal-600 text-white"
+                          : "border-slate-300 bg-white text-slate-400 dark:border-slate-600 dark:bg-slate-900"
+                    }`}
+                  >
+                    {completed ? (
+                      <CheckCircle2 size={16} />
+                    ) : current ? (
+                      <Clock3 size={15} />
+                    ) : (
+                      <Circle size={13} />
+                    )}
+                  </div>
+
+                  {index !== TRACKING_STAGES.length - 1 && (
+                    <div
+                      className={`h-1 flex-1 ${
+                        completed
+                          ? "bg-emerald-500"
+                          : "bg-slate-200 dark:bg-slate-700"
+                      }`}
+                    />
+                  )}
+                </div>
+
+                <p
+                  className={`mt-2 text-center text-[10px] font-semibold ${
+                    upcoming
+                      ? "text-slate-400 dark:text-slate-500"
+                      : current
+                        ? "text-teal-700 dark:text-teal-400"
+                        : "text-emerald-700 dark:text-emerald-400"
+                  }`}
+                >
+                  {stage.label}
+                </p>
+
+                {current && (
+                  <span className="mt-1 text-[9px] font-bold uppercase tracking-wide text-teal-600 dark:text-teal-400">
+                    Current
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function OrderCard({ order, onViewDetails }) {
   const pickup = getPickupFulfillment(order);
   const serviceNames = getServiceNames(order);
@@ -732,6 +848,8 @@ function OrderCard({ order, onViewDetails }) {
           <StatusBadge status={order.status} />
         </div>
       </div>
+
+      <CompactOrderTracking order={order} />
 
       <div className="mt-5 grid grid-cols-1 gap-4 border-y border-slate-100 py-4 dark:border-slate-800 sm:grid-cols-3">
         <div className="min-w-0">

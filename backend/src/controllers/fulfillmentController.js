@@ -11,13 +11,14 @@ const getErrorStatus = (message = "") => {
 
   if (
     message.includes("cannot") ||
-    message.includes("cannot be") ||
     message.includes("only update") ||
     message.includes("already finalized") ||
     message.includes("already assigned") ||
     message.includes("does not belong") ||
     message.includes("cancelled order") ||
-    message.includes("Invalid fulfillment status transition")
+    message.includes("Invalid fulfillment status transition") ||
+    message.includes("OTP verification is required") ||
+    message.includes("OTP must be verified")
   ) {
     return 400;
   }

@@ -3,74 +3,37 @@ import apiClient from "./api/apiClient";
 export const fulfillmentService = {
   getMyTasks: async () => {
     const response = await apiClient.get("/fulfillments/staff/my-tasks");
+
     return response?.data?.fulfillments ?? [];
   },
 
-  updateMyTaskStatus: async (fulfillmentId, data) => {
+  // Staff: start or complete an assigned fulfillment task.
+  updateMyTaskStatus: async (fulfillmentId, payload) => {
     const response = await apiClient.patch(
       `/fulfillments/staff/${fulfillmentId}/status`,
-      data,
+      payload,
     );
 
-    return response?.data?.fulfillment ?? null;
+    return response?.data ?? null;
   },
 
-  getAdminFulfillments: async (filters = {}) => {
-    const params = new URLSearchParams();
-
-    Object.entries(filters).forEach(([key, value]) => {
-      if (value !== undefined && value !== null && value !== "") {
-        params.set(key, String(value));
-      }
-    });
-
-    const query = params.toString();
-    const endpoint = query
-      ? `/fulfillments/admin?${query}`
-      : "/fulfillments/admin";
-
-    const response = await apiClient.get(endpoint);
-
-    return {
-      fulfillments: response?.data?.fulfillments ?? [],
-      pagination: response?.data?.pagination ?? {
-        page: 1,
-        limit: 10,
-        total: 0,
-        totalPages: 1,
-      },
-    };
-  },
-
-  createFulfillment: async (data) => {
-    const response = await apiClient.post("/fulfillments/admin", data);
-    return response?.data?.fulfillment ?? null;
-  },
-
-  assignStaff: async (fulfillmentId, staffId) => {
-    const response = await apiClient.patch(
-      `/fulfillments/admin/${fulfillmentId}/assign`,
-      { staffId },
+  // Customer: generate or regenerate pickup/delivery OTP.
+  requestOtp: async (fulfillmentId) => {
+    const response = await apiClient.post(
+      `/fulfillments/my-fulfillments/${fulfillmentId}/otp`,
+      {},
     );
 
-    return response?.data?.fulfillment ?? null;
+    return response?.data ?? null;
   },
 
-  updateSchedule: async (fulfillmentId, data) => {
-    const response = await apiClient.patch(
-      `/fulfillments/admin/${fulfillmentId}/schedule`,
-      data,
+  // Staff: verify customer's six-digit OTP.
+  verifyOtp: async (fulfillmentId, code) => {
+    const response = await apiClient.post(
+      `/fulfillments/staff/${fulfillmentId}/verify-otp`,
+      { code },
     );
 
-    return response?.data?.fulfillment ?? null;
-  },
-
-  updateStatus: async (fulfillmentId, data) => {
-    const response = await apiClient.patch(
-      `/fulfillments/admin/${fulfillmentId}/status`,
-      data,
-    );
-
-    return response?.data?.fulfillment ?? null;
+    return response?.data ?? null;
   },
 };

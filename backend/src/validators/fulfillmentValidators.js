@@ -96,3 +96,19 @@ export const updateFulfillmentStatusSchema = z.object({
   params: fulfillmentIdParams,
   query: emptyQuery,
 });
+
+// Customer requests or regenerates their fulfillment OTP.
+export const requestFulfillmentOtpSchema = z.object({
+  body: emptyBody,
+  params: fulfillmentIdParams,
+  query: emptyQuery,
+});
+
+// Assigned staff submits the six-digit OTP.
+export const verifyFulfillmentOtpSchema = z.object({
+  body: z.object({
+    code: z.string().regex(/^\d{6}$/, "OTP must contain exactly six digits."),
+  }),
+  params: fulfillmentIdParams,
+  query: emptyQuery,
+});
