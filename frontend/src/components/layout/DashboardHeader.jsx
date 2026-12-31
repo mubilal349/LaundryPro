@@ -2,6 +2,7 @@ import { UserButton } from "@clerk/react";
 import { Menu } from "lucide-react";
 
 import ThemeToggle from "./ThemeToggle";
+import NotificationBell from "./NotificationBell";
 import { useAppAuth } from "../../context/AuthContext";
 
 export default function DashboardHeader({ onMenuClick }) {
@@ -48,6 +49,8 @@ export default function DashboardHeader({ onMenuClick }) {
         <div className="flex shrink-0 items-center justify-center">
           <ThemeToggle />
         </div>
+
+        <NotificationBell />
 
         <div className="h-6 w-px bg-slate-200 dark:bg-slate-800 sm:h-8" />
 
